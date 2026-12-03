@@ -771,5 +771,25 @@
                 "amount": 2
             }
         }
+    },
+    "NAVigator": {
+        "model": "NAVigator",
+        "short": "navigator",
+        "pno": "60-1534-01",
+        "description": {
+            "en": "NAV System Manager",
+            "de": "NAV System Manager",
+            "ru": "NAV System Manager",
+            "pt": "NAV System Manager",
+            "nl": "NAV System Manager",
+            "fr": "NAV System Manager",
+            "it": "NAV System Manager",
+            "es": "NAV System Manager",
+            "pl": "NAV System Manager",
+            "uk": "NAV System Manager",
+            "zh-cn": "NAV System Manager"
+        },
+        "connectionType": "network",
+        "objects": ["common"]
     }
 }

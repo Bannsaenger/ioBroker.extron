@@ -1,3 +1,4 @@
+/* eslint-disable prettier/prettier */
 /*
  *
  *      iobroker extron (SIS) Adapter
@@ -35,6 +36,7 @@ const errCodes = {
     E28: 'Bad filename or file not found',
     E30: 'Hardware failure',
     E31: 'Attempt to break port passthrough when not set',
+    E36: 'Maximum number of ties exceeded'
 };
 
 const invalidChars = ['+', '~', ',', '@', '=', "'", '[', ']', '{', '}', '<', '>', '`', '"', ':', ';', '|', '\\', '?'];
@@ -169,7 +171,7 @@ class Extron extends utils.Adapter {
             connectionState: 'NEW',
             ipAddress: this.config.host,
             port: this.config.port,
-            active: true,
+            active: true
         }; // will be filled according to device responses
         this.statusRequested = false; // will be true once device status has been requested after init
         this.statusSent = false; // will be true once database settings have been sent to device
