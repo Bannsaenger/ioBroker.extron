@@ -202,8 +202,8 @@ class Extron extends utils.Adapter {
         this.presetList = ''; // list of SMD202 preset channels
         this.requestPresets = false; // flag to signal thet device preset list has been requested (applies to SMD202)
         this.deviceList = ''; // list of DANTE devices as reported
-        this.rcvDanteDeviceList = false; // flag on receiving DANTE device list
-        this.danteDevices = {}; // store subdevices controlled via DANTE
+        this.rcvremoteDeviceList = false; // flag on receiving DANTE device list
+        this.remoteDevices = {}; // store subdevices controlled via DANTE
         this.tmrRes = this.config.tmrRes || 100; // timer resolution, default 100 ms
         this.preCheckWithICMP = this.config.preCheckWithICMP === undefined ? false : this.config.preCheckWithICMP; // check the availability of the device with ping
         this.tryICMPAfterRetries = this.config.tryICMPAfterRetries || -1; // switch to ICMP (ping) availability check after n tries, -1 = off
@@ -622,20 +622,22 @@ class Extron extends utils.Adapter {
                     // lookup the command
                     // const matchArray = answer.match(/([A-Z][a-z]+[A-Z]|\w{3})(\d*)\*?,? ?(.*)/i);    // initial separation detecting eg. "DsG60000*-10"
                     const matchArray = answer.match(
-                        /({(dante)@(.*)})?([A-Z][a-z]{1,3}[A-Z]|E|\w{3})([\w-]*|\d*),?\*? ?(.*)/i,
-                    ); // extended to detect DANTE remote responses eg. "{dante@AXI44-92efe7}DsG60000*-10"
+                        /({(dante@)?(.*)})?([A-Z][a-z]{1,3}[A-Z]|E|\w{3})([\w-]*|\d*),?\*? ?(.*)/i,
+                    ); // extended to detect encapsulated e.g. DANTE remote responses eg. "{dante@AXI44-92efe7}DsG60000*-10"
                     //matchArray[           0        1    2      3                 4                      5              6
                     if (matchArray) {
                         // if any match
                         this.log.debug(`onStreamData() matchArray: "${matchArray}"`);
                         const command = matchArray[4].toUpperCase();
-                        const dante = matchArray[2] ? matchArray[2] == 'dante' : false;
-                        const danteDevice = matchArray[3];
+                        //const dante = matchArray[2] ? matchArray[2] == 'dante@' : false;
+                        const remote = matchArray[2] ? matchArray[2] == 'dante@' ? 'dante' : 'nav' : '';
+                        //const remoteDevice = matchArray[3];
+                        const remoteDevice = matchArray[3];
                         const ext1 = matchArray[5] ? matchArray[5] : '';
                         const ext2 = matchArray[6] ? matchArray[6] : '';
 
                         this.log.debug(
-                            `onStreamData(): ${dante ? `"${danteDevice}" ` : ''}command "${command}", ext1 "${ext1}", ext2 "${ext2}"`,
+                            `onStreamData(): ${remote ? `"${remoteDevice}" ` : ''}command "${command}", ext1 "${ext1}", ext2 "${ext2}"`,
                         );
 
                         this.pollCount = 0; // reset pollcounter as valid data has been received
@@ -643,16 +645,16 @@ class Extron extends utils.Adapter {
                         switch (command) {
                             case 'E': // Error handling
                                 this.log.warn(
-                                    `onStreamData(): Error response from ${dante ? `danteDevice ${danteDevice}` : 'device'} '${command}${ext1}': ${errCodes[command + ext1]}}`,
+                                    `onStreamData(): Error response from ${remote ? `${remote} ${remoteDevice}` : 'device'} '${command}${ext1}': ${errCodes[command + ext1]}}`,
                                 );
                                 break;
 
                             case 'VRB': // verbose mode change
                                 this.log.info(
-                                    `onStreamData(): ${dante ? `danteDevice ${danteDevice}` : 'device'} entered verbose mode: "${ext1}"`,
+                                    `onStreamData(): ${remote ? `${remote} ${remoteDevice}` : 'device'} entered verbose mode: "${ext1}"`,
                                 );
-                                if (dante) {
-                                    this.setVerboseMode(danteDevice);
+                                if (remote) {
+                                    this.setVerboseMode(remoteDevice);
                                 } else {
                                     this.setVerboseMode();
                                 }
@@ -662,24 +664,24 @@ class Extron extends utils.Adapter {
                                 switch (ext1) {
                                     case '00':
                                         this.log.debug(
-                                            `onStreamData(): received ${dante ? `"${danteDevice}" ` : ''}detailed firmware version: "${ext2}"`,
+                                            `onStreamData(): received ${remote ? `${remote} ${remoteDevice}` : 'device'} detailed firmware version: "${ext2}"`,
                                         );
                                         break;
 
                                     case '01':
                                         this.log.debug(
-                                            `onStreamData(): received ${dante ? `"${danteDevice}" ` : ''}firmware version: "${ext2}"`,
+                                            `onStreamData(): received ${remote ? `${remote} ${remoteDevice}` : 'device'} firmware version: "${ext2}"`,
                                         );
-                                        if (dante) {
-                                            this.danteDevices[danteDevice].version = `${ext2}`;
+                                        if (remote) {
+                                            this.remoteDevices[remoteDevice].version = `${ext2}`;
                                         } else {
                                             this.device.version = `${ext2}`;
                                         }
                                         this.log.debug(
-                                            `onStreamData(): set ${dante ? `dante.${danteDevice}.` : ''}device.version: "${ext2}"`,
+                                            `onStreamData(): set ${remote ? `${remote}.${remoteDevice}.` : ''}device.version: "${ext2}"`,
                                         );
-                                        if (dante) {
-                                            this.setState(`dante.${danteDevice}.device.version`, ext2, true);
+                                        if (remote) {
+                                            this.setState(`${remote}.${remoteDevice}.device.version`, ext2, true);
                                         } else {
                                             this.setState(`device.version`, ext2, true);
                                         }
@@ -687,37 +689,37 @@ class Extron extends utils.Adapter {
 
                                     case '02':
                                         this.log.debug(
-                                            `onStreamData(): received ${dante ? `"${danteDevice}" ` : ''}device description: "${ext2}"`,
+                                            `onStreamData(): received ${remote ? `${remote} ${remoteDevice}` : 'device'} description: "${ext2}"`,
                                         );
                                         break;
 
                                     case '03':
                                         this.log.debug(
-                                            `onStreamData(): received ${dante ? `"${danteDevice}" ` : ''}device memory usage: "${ext2}"`,
+                                            `onStreamData(): received ${remote ? `${remote} ${remoteDevice}` : 'device'} memory usage: "${ext2}"`,
                                         );
                                         break;
 
                                     case '04':
                                         this.log.debug(
-                                            `onStreamData(): received ${dante ? `"${danteDevice}" ` : ''}user memory usage: "${ext2}"`,
+                                            `onStreamData(): received ${remote ? `${remote} ${remoteDevice}` : 'device'} user memory usage: "${ext2}"`,
                                         );
                                         break;
 
                                     case '14':
                                         this.log.debug(
-                                            `onStreamData(): received ${dante ? `"${danteDevice}" ` : ''}embedded OS type and version: "${ext2}"`,
+                                            `onStreamData(): received ${remote ? `${remote} ${remoteDevice}` : 'device'} embedded OS type and version: "${ext2}"`,
                                         );
                                         break;
 
                                     case '20':
                                         this.log.debug(
-                                            `onStreamData(): received ${dante ? `"${danteDevice}" ` : ''}firmware version with build: "${ext2}"`,
+                                            `onStreamData(): received ${remote ? `${remote} ${remoteDevice}` : 'device'} firmware version with build: "${ext2}"`,
                                         );
                                         break;
 
                                     default:
                                         this.log.warn(
-                                            `onStreamData(): received ${dante ? `"${danteDevice}" ` : ''}unknown version information: "${ext2}"`,
+                                            `onStreamData(): received ${remote ? `${remote} ${remoteDevice}` : 'device'} unknown version information: "${ext2}"`,
                                         );
                                 }
                                 break;
@@ -726,71 +728,71 @@ class Extron extends utils.Adapter {
                                 switch (ext1) {
                                     case '01':
                                         this.log.info(
-                                            `onStreamData(): received ${dante ? `dante.${danteDevice}` : 'device'}} model: "${ext2}"`,
+                                            `onStreamData(): received ${remote ? `${remote} ${remoteDevice}` : 'device'} model: "${ext2}"`,
                                         );
-                                        if (dante) {
-                                            this.danteDevices[danteDevice].model = `${ext2}`;
+                                        if (remote) {
+                                            this.remoteDevices[remoteDevice].model = `${ext2}`;
                                         } else {
                                             this.device.model = `${ext2}`;
                                         }
                                         this.log.debug(
-                                            `onStreamData(): set ${dante ? `dante.${danteDevice}.` : ''}device.model: "${ext2}"`,
+                                            `onStreamData(): set ${remote ? `${remote} ${remoteDevice}` : 'device'}.model: "${ext2}"`,
                                         );
                                         this.setState(
-                                            `${dante ? `dante.${danteDevice}.` : ''}device.model`,
+                                            remote ? `${remote}.${remoteDevice}.model` : 'device.model',
                                             ext2,
                                             true,
                                         );
                                         break;
                                     case '02':
                                         this.log.info(
-                                            `onStreamData(): received ${dante ? `dante.${danteDevice}` : 'device'}  description: "${ext2}"`,
+                                            `onStreamData(): received ${remote ? `${remote} ${remoteDevice}` : 'device'}  description: "${ext2}"`,
                                         );
-                                        if (dante) {
-                                            this.danteDevices[danteDevice].description = `${ext2}`;
+                                        if (remote) {
+                                            this.remoteDevices[remoteDevice].description = `${ext2}`;
                                         } else {
                                             this.device.description = `${ext2}`;
                                         }
                                         this.log.debug(
-                                            `onStreamData(): set ${dante ? `dante.${danteDevice}.` : ''}device.description: "${ext2}"`,
+                                            `onStreamData(): set ${remote ? `${remote}.${remoteDevice}.description` : 'device.description'}: "${ext2}"`,
                                         );
                                         this.setState(
-                                            `${dante ? `dante.${danteDevice}.` : ''}device.description`,
+                                            `${remote ? `${remote}.${remoteDevice}.description` : 'device.description'}`,
                                             ext2,
                                             true,
                                         );
                                         break;
                                     default:
                                         this.log.warn(
-                                            `onStreamData(): received ${dante ? `"${danteDevice}" ` : ''}unknown information: "${ext2}"`,
+                                            `onStreamData(): received ${remote ? `${remote} ${remoteDevice}` : 'device'} unknown information: "${ext2}"`,
                                         );
                                 }
                                 break;
 
                             case 'IPN': // received a device name
-                                this.log.info(`onStreamData(): received ${dante ? 'dante ' : ''}devicename: "${ext2}"`);
-                                if (dante) {
-                                    this.danteDevices[danteDevice].name = `${ext2}`;
+                                this.log.info(`onStreamData(): received ${remote ? `${remote} ${remoteDevice}` : 'device'} devicename: "${ext2}"`);
+                                if (remote) {
+                                    this.remoteDevices[remoteDevice].name = `${ext2}`;
                                 } else {
                                     this.device.name = `${ext2}`;
                                 }
                                 this.log.debug(
-                                    `onStreamData(): set ${dante ? `dante.${danteDevice}.` : ''}device.name: "${ext2}"`,
+                                    `onStreamData(): set ${remote ? `${remote}.${remoteDevice}.device.name` : 'device.name'}: "${ext2}"`,
                                 );
-                                this.setState(`${dante ? `dante.${danteDevice}.` : ''}device.name`, ext2, true);
+                                this.setState(`${remote ? `${remote}.${remoteDevice}.` : ''}device.name`, ext2, true);
                                 break;
 
                             case 'PNO': // received Part Number
                                 this.log.info(
-                                    `onStreamData(): received ${dante ? `dante ${danteDevice} ` : 'device '}partnumber: "${ext1}"`,
+                                    `onStreamData(): received ${remote ? `${remote} ${remoteDevice}` : 'device'} partnumber: "${ext1}"`,
                                 );
-                                this.setDevicePartnumber(dante ? danteDevice : '', ext1);
+                                this.setDevicePartnumber(remote ? remoteDevice : '', ext1);
                                 break;
 
                             // DSP SIS commands
                             case 'DSA': // dynamics attack
                                 this.log.info(
-                                    `onStreamData(): received attack time change from ${dante ? `"${danteDevice}" ` : ''}OID : "${ext1}" value "${ext2}"`,
+                                    `onStreamData(): received attack time change from ${remote ? `${remote} ${remoteDevice}` : 'device'} OID : "${ext1}" value "${ext2}"`,
                                 );
                                 break;
 
@@ -798,11 +800,11 @@ class Extron extends utils.Adapter {
                                 if (ext1.startsWith('460')) {
                                     // AEC Block
                                     this.log.info(
-                                        `onStreamData(): received AEC config  change from ${dante ? `"${danteDevice}" ` : ''}OID : "${ext1}" value "${ext2}"`,
+                                        `onStreamData(): received AEC config  change from ${remote ? `${remote} ${remoteDevice}` : 'device'} OID : "${ext1}" value "${ext2}"`,
                                     );
                                 } else {
                                     this.log.warn(
-                                        `onStreamData(): unknown OID: "${ext1}" for ${dante ? `"${danteDevice}" ` : ''}command: "${command}"`,
+                                        `onStreamData(): unknown OID: "${ext1}" for ${remote ? `${remote} ${remoteDevice}` : 'device'} command: "${command}"`,
                                     );
                                 }
                                 break;
@@ -811,11 +813,11 @@ class Extron extends utils.Adapter {
                                 if (ext1.startsWith('460')) {
                                     // AEC Block
                                     this.log.info(
-                                        `onStreamData(): received AEC config  change from ${dante ? `"${danteDevice}" ` : ''}OID : "${ext1}" value "${ext2}"`,
+                                        `onStreamData(): received AEC config  change from ${remote ? `${remote} ${remoteDevice}` : 'device'} OID : "${ext1}" value "${ext2}"`,
                                     );
                                 } else {
                                     this.log.warn(
-                                        `onStreamData(): unknown OID: "${ext1}" for ${dante ? `"${danteDevice}" ` : ''}command: "${command}"`,
+                                        `onStreamData(): unknown OID: "${ext1}" for ${remote ? `${remote} ${remoteDevice}` : 'device'} command: "${command}"`,
                                     );
                                 }
                                 break;
@@ -824,38 +826,38 @@ class Extron extends utils.Adapter {
                                 if (ext1.startsWith('300')) {
                                     // input source control
                                     this.log.info(
-                                        `onStreamData(): received source ${command} from ${dante ? `"${danteDevice}" ` : ''}OID: "${ext1}" value: "${ext2}"`,
+                                        `onStreamData(): received source ${command} from ${remote ? `${remote} ${remoteDevice}` : 'device'} OID: "${ext1}" value: "${ext2}"`,
                                     );
                                 } else if (ext1.startsWith('400')) {
                                     // input source control
                                     this.log.info(
-                                        `onStreamData(): received source ${command} from ${dante ? `"${danteDevice}" ` : ''}OID: "${ext1}" value: "${ext2}"`,
+                                        `onStreamData(): received source ${command} from ${remote ? `${remote} ${remoteDevice}` : 'device'} OID: "${ext1}" value: "${ext2}"`,
                                     );
                                     this.setSource(ext1, ext2);
                                 } else if (ext1.startsWith('450')) {
                                     // input delay value change
                                     this.log.info(
-                                        `onStreamData(): received delay value change from ${dante ? `"${danteDevice}" ` : ''}OID : "${ext1}" value "${ext2}samples"`,
+                                        `onStreamData(): received delay value change from ${remote ? `${remote} ${remoteDevice}` : 'device'} OID : "${ext1}" value "${ext2}samples"`,
                                     );
                                 } else if (ext1.startsWith('590')) {
                                     // input automixer group change
                                     this.log.info(
-                                        `onStreamData(): received automix group change from ${dante ? `"${danteDevice}" ` : ''}OID: "${ext1}" value: "${ext2}"`,
+                                        `onStreamData(): received automix group change from ${remote ? `${remote} ${remoteDevice}` : 'device'} OID: "${ext1}" value: "${ext2}"`,
                                     );
                                 } else if (ext1.startsWith('600')) {
                                     // aux output target change
                                     this.log.info(
-                                        `onStreamData(): received aux output target change from ${dante ? `"${danteDevice}" ` : ''}OID: "${ext1}" value: "${ext2}"`,
+                                        `onStreamData(): received aux output target change from ${remote ? `${remote} ${remoteDevice}` : 'device'}  OID: "${ext1}" value: "${ext2}"`,
                                     );
                                     this.setSource(ext1, ext2);
                                 } else if (ext1.startsWith('650')) {
                                     // output delay value change
                                     this.log.info(
-                                        `onStreamData(): received delay value change from ${dante ? `"${danteDevice}" ` : ''}OID : "${ext1}" value "${ext2}samples"`,
+                                        `onStreamData(): received delay value change from ${remote ? `${remote} ${remoteDevice}` : 'device'} OID : "${ext1}" value "${ext2}samples"`,
                                     );
                                 } else {
                                     this.log.warn(
-                                        `onStreamData(): unknown OID: "${ext1}" for ${dante ? `"${danteDevice}" ` : ''}command: "${command}"`,
+                                        `onStreamData(): unknown OID: "${ext1}" for ${remote ? `${remote} ${remoteDevice}` : 'device'} command: "${command}"`,
                                     );
                                 }
                                 break;
@@ -864,109 +866,109 @@ class Extron extends utils.Adapter {
                                 if (ext1.startsWith('41')) {
                                     // input filter block
                                     this.log.info(
-                                        `onStreamData(): received input filter block bypass change from ${dante ? `"${danteDevice}" ` : ''}OID : "${ext1}" value: "${ext2}"`,
+                                        `onStreamData(): received input filter block bypass change from ${remote ? `${remote} ${remoteDevice}` : 'device'} OID : "${ext1}" value: "${ext2}"`,
                                     );
                                     this.setDspBlockStatus(ext1, ext2);
                                 } else if (ext1.startsWith('44')) {
                                     // input dynamics block
                                     this.log.info(
-                                        `onStreamData(): received input dynamics block bypass change from ${dante ? `"${danteDevice}" ` : ''}OID : "${ext1}" value: "${ext2}"`,
+                                        `onStreamData(): received input dynamics block bypass change from ${remote ? `${remote} ${remoteDevice}` : 'device'}    OID : "${ext1}" value: "${ext2}"`,
                                     );
                                     this.setDspBlockStatus(ext1, ext2);
                                 } else if (ext1.startsWith('450')) {
                                     // input delay block
                                     this.log.info(
-                                        `onStreamData(): received input delay block bypass change from ${dante ? `"${danteDevice}" ` : ''}OID : "${ext1}" value: "${ext2}"`,
+                                        `onStreamData(): received input delay block bypass change from ${remote ? `${remote} ${remoteDevice}` : 'device'}   OID : "${ext1}" value: "${ext2}"`,
                                     );
                                     this.setDspBlockStatus(ext1, ext2);
                                 } else if (ext1.startsWith('460')) {
                                     // input aec block
                                     this.log.info(
-                                        `onStreamData(): received input aec block bypass change from ${dante ? `"${danteDevice}" ` : ''}OID : "${ext1}" value: "${ext2}"`,
+                                        `onStreamData(): received input aec block bypass change from ${remote ? `${remote} ${remoteDevice}` : 'device'} OID : "${ext1}" value: "${ext2}"`,
                                     );
                                     this.setDspBlockStatus(ext1, ext2);
                                 } else if (ext1.startsWith('480')) {
                                     // input ducker block
                                     this.log.info(
-                                        `onStreamData(): received input ducker block bypass change from ${dante ? `"${danteDevice}" ` : ''}OID : "${ext1}" value: "${ext2}"`,
+                                        `onStreamData(): received input ducker block bypass change from ${remote ? `${remote} ${remoteDevice}` : 'device'} OID : "${ext1}" value: "${ext2}"`,
                                     );
                                     this.setDspBlockStatus(ext1, ext2);
                                 } else if (ext1.startsWith('51')) {
                                     // output filter block
                                     this.log.info(
-                                        `onStreamData(): received output filter block bypass change from ${dante ? `"${danteDevice}" ` : ''}OID : "${ext1}" value: "${ext2}"`,
+                                        `onStreamData(): received output filter block bypass change from ${remote ? `${remote} ${remoteDevice}` : 'device'} OID : "${ext1}" value: "${ext2}"`,
                                     );
                                     this.setDspBlockStatus(ext1, ext2);
                                 } else if (ext1.startsWith('52')) {
                                     // output feedback suppressor filter block
                                     this.log.info(
-                                        `onStreamData(): received output feedback suppressor filter block bypass change from ${dante ? `"${danteDevice}" ` : ''}OID : "${ext1}" value: "${ext2}"`,
+                                        `onStreamData(): received output feedback suppressor filter block bypass change from ${remote ? `${remote} ${remoteDevice}` : 'device'} OID : "${ext1}" value: "${ext2}"`,
                                     );
                                     this.setDspBlockStatus(ext1, ext2);
                                 } else if (ext1.startsWith('530')) {
                                     // output feedback suppressor block
                                     this.log.info(
-                                        `onStreamData(): received output feedback suppressor block bypass change from ${dante ? `"${danteDevice}" ` : ''}OID : "${ext1}" value: "${ext2}"`,
+                                        `onStreamData(): received output feedback suppressor block bypass change from ${remote ? `${remote} ${remoteDevice}` : 'device'} OID : "${ext1}" value: "${ext2}"`,
                                     );
                                     this.setDspBlockStatus(ext1, ext2);
                                 } else if (ext1.startsWith('540')) {
                                     // output dynamics filter block
                                     this.log.info(
-                                        `onStreamData(): received output dynamics block bypass change from ${dante ? `"${danteDevice}" ` : ''}OID : "${ext1}" value: "${ext2}"`,
+                                        `onStreamData(): received output dynamics block bypass change from ${remote ? `${remote} ${remoteDevice}` : 'device'}   OID : "${ext1}" value: "${ext2}"`,
                                     );
                                     this.setDspBlockStatus(ext1, ext2);
                                 } else if (ext1.startsWith('550')) {
                                     // output delay block
                                     this.log.info(
-                                        `onStreamData(): received output delay block bypass change from ${dante ? `"${danteDevice}" ` : ''}OID : "${ext1}" value: "${ext2}"`,
+                                        `onStreamData(): received output delay block bypass change from ${remote ? `${remote} ${remoteDevice}` : 'device'} OID : "${ext1}" value: "${ext2}"`,
                                     );
                                     this.setDspBlockStatus(ext1, ext2);
                                 } else if (ext1.startsWith('56')) {
                                     // input ducker source block
                                     this.log.info(
-                                        `onStreamData(): received input ducker source enabled change from ${dante ? `"${danteDevice}" ` : ''}OID : "${ext1}" value: "${ext2}"`,
+                                        `onStreamData(): received input ducker source enabled change from ${remote ? `${remote} ${remoteDevice}` : 'device'} OID : "${ext1}" value: "${ext2}"`,
                                     );
                                 } else if (ext1.startsWith('57')) {
                                     // input ducker source block
                                     this.log.info(
-                                        `onStreamData(): received input ducker source enabled block bypass change from ${dante ? `"${danteDevice}" ` : ''}OID : "${ext1}" value: "${ext2}"`,
+                                        `onStreamData(): received input ducker source enabled block bypass change from ${remote ? `${remote} ${remoteDevice}` : 'device'} OID : "${ext1}" value: "${ext2}"`,
                                     );
                                 } else if (ext1.startsWith('590')) {
                                     // input automix block
                                     this.log.info(
-                                        `onStreamData(): received input automix block bypass change from ${dante ? `"${danteDevice}" ` : ''}OID : "${ext1}" value: "${ext2}"`,
+                                        `onStreamData(): received input automix block bypass change from ${remote ? `${remote} ${remoteDevice}` : 'device'} OID : "${ext1}" value: "${ext2}"`,
                                     );
                                 } else if (ext1.startsWith('61')) {
                                     // output filter block
                                     this.log.info(
-                                        `onStreamData(): received output filter block bypass change from ${dante ? `"${danteDevice}" ` : ''}OID : "${ext1}" value: "${ext2}"`,
+                                        `onStreamData(): received output filter block bypass change from ${remote ? `${remote} ${remoteDevice}` : 'device'} OID : "${ext1}" value: "${ext2}"`,
                                     );
                                 } else if (ext1.startsWith('640')) {
                                     // output dynamics block
                                     this.log.info(
-                                        `onStreamData(): received output dynamics block bypass change from ${dante ? `"${danteDevice}" ` : ''}OID : "${ext1}" value: "${ext2}"`,
+                                        `onStreamData(): received output dynamics block bypass change from ${remote ? `${remote} ${remoteDevice}` : 'device'} OID : "${ext1}" value: "${ext2}"`,
                                     );
                                 } else if (ext1.startsWith('650')) {
                                     // output delay block
                                     this.log.info(
-                                        `onStreamData(): received output delay block bypass change from ${dante ? `"${danteDevice}" ` : ''}OID : "${ext1}" value: "${ext2}"`,
+                                        `onStreamData(): received output delay block bypass change from ${remote ? `${remote} ${remoteDevice}` : 'device'} OID : "${ext1}" value: "${ext2}"`,
                                     );
                                 } else {
                                     this.log.warn(
-                                        `onStreamData(): unknown OID: "${ext1}" for ${dante ? `"${danteDevice}" ` : ''}command: "${command}"`,
+                                        `onStreamData(): unknown OID: "${ext1}" for ${remote ? `${remote} ${remoteDevice}` : 'device'} command: "${command}"`,
                                     );
                                 }
                                 break;
 
                             case 'DSF': // filter frequency change
                                 this.log.info(
-                                    `onStreamData(): received filter frequency change from ${dante ? `"${danteDevice}" ` : ''}OID : "${ext1}" value "${ext2}"`,
+                                    `onStreamData(): received filter frequency change from ${remote ? `${remote} ${remoteDevice}` : 'device'} OID : "${ext1}" value "${ext2}"`,
                                 );
                                 break;
 
                             case 'DSG': // received a gain level change
                                 this.log.info(
-                                    `onStreamData(): received mute/gain ${command} from ${dante ? `"${danteDevice}" ` : ''}OID: "${ext1}" value: ${ext2}`,
+                                    `onStreamData(): received mute/gain ${command} from ${remote ? `${remote} ${remoteDevice}` : 'device'} OID: "${ext1}" value: ${ext2}`,
                                 );
                                 this.setGain(command, ext1, ext2);
                                 break;
@@ -975,27 +977,27 @@ class Extron extends utils.Adapter {
                                 if (ext1.startsWith('400')) {
                                     // digital input gain level change
                                     this.log.info(
-                                        `onStreamData(): received gain ${command} from ${dante ? `"${danteDevice}" ` : ''}OID: "${ext1}" value: ${ext2}`,
+                                        `onStreamData(): received gain ${command} from ${remote ? `${remote} ${remoteDevice}` : 'device'} OID: "${ext1}" value: ${ext2}`,
                                     );
                                     this.setGain(command, ext1, ext2);
                                 } else if (ext1.startsWith('440')) {
                                     // input dynamics hold time change
                                     this.log.info(
-                                        `onStreamData(): received hold time change from ${dante ? `"${danteDevice}" ` : ''}OID : "${ext1}" value "${ext2}"`,
+                                        `onStreamData(): received hold time change from ${remote ? `${remote} ${remoteDevice}` : 'device'} OID : "${ext1}" value "${ext2}"`,
                                     );
                                 } else if (ext1.startsWith('540')) {
                                     // input dynamics hold time change
                                     this.log.info(
-                                        `onStreamData(): received hold time change from ${dante ? `"${danteDevice}" ` : ''}OID : "${ext1}" value "${ext2}"`,
+                                        `onStreamData(): received hold time change from ${remote ? `${remote} ${remoteDevice}` : 'device'} OID : "${ext1}" value "${ext2}"`,
                                     );
                                 } else if (ext1.startsWith('640')) {
                                     // output dynamics hold time change
                                     this.log.info(
-                                        `onStreamData(): received hold time change from ${dante ? `"${danteDevice}" ` : ''}OID : "${ext1}" value "${ext2}"`,
+                                        `onStreamData(): received hold time change from ${remote ? `${remote} ${remoteDevice}` : 'device'} OID : "${ext1}" value "${ext2}"`,
                                     );
                                 } else {
                                     this.log.warn(
-                                        `onStreamData(): unknown OID: "${ext1}" for ${dante ? `"${danteDevice}" ` : ''}command: "${command}"`,
+                                        `onStreamData(): unknown OID: "${ext1}" for ${remote ? `${remote} ${remoteDevice}` : 'device'} command: "${command}"`,
                                     );
                                 }
                                 break;
@@ -1004,40 +1006,40 @@ class Extron extends utils.Adapter {
                                 if (ext1.startsWith('400')) {
                                     // input config change
                                     this.log.info(
-                                        `onStreamData(): received input config change from ${dante ? `"${danteDevice}" ` : ''}OID: "${ext1}" value: ${ext2}`,
+                                        `onStreamData(): received input config change from ${remote ? `${remote} ${remoteDevice}` : 'device'} OID: "${ext1}" value: ${ext2}`,
                                     );
                                 } else if (ext1.startsWith('590')) {
                                     // input DSP config change
                                     this.log.info(
-                                        `onStreamData(): received DSP block config change from ${dante ? `"${danteDevice}" ` : ''}OID: "${ext1}" value: ${ext2}`,
+                                        `onStreamData(): received DSP block config change from ${remote ? `${remote} ${remoteDevice}` : 'device'} OID: "${ext1}" value: ${ext2}`,
                                     );
                                 } else if (ext1.startsWith('600')) {
                                     // output config change
                                     this.log.info(
-                                        `onStreamData(): received output config change from ${dante ? `"${danteDevice}" ` : ''}OID: "${ext1}" value: ${ext2}`,
+                                        `onStreamData(): received output config change from ${remote ? `${remote} ${remoteDevice}` : 'device'} OID: "${ext1}" value: ${ext2}`,
                                     );
                                 } else {
                                     this.log.warn(
-                                        `onStreamData(): unknown OID: "${ext1}" for ${dante ? `"${danteDevice}" ` : ''}command: "${command}"`,
+                                        `onStreamData(): unknown OID: "${ext1}" for ${remote ? `${remote} ${remoteDevice}` : 'device'} command: "${command}"`,
                                     );
                                 }
                                 break;
 
                             case 'DSK': // dynamics knee
                                 this.log.info(
-                                    `onStreamData(): received dynamic knee change from ${dante ? `"${danteDevice}" ` : ''}OID : "${ext1}" value "${ext2}"`,
+                                    `onStreamData(): received dynamic knee change from ${remote ? `${remote} ${remoteDevice}` : 'device'} OID : "${ext1}" value "${ext2}"`,
                                 );
                                 break;
 
                             case 'DSL': // dynamics release
                                 this.log.info(
-                                    `onStreamData(): received release time change from ${dante ? `"${danteDevice}" ` : ''}OID : "${ext1}" value "${ext2}"`,
+                                    `onStreamData(): received release time change from ${remote ? `${remote} ${remoteDevice}` : 'device'} OID : "${ext1}" value "${ext2}"`,
                                 );
                                 break;
 
                             case 'DSM': // received a mute command
                                 this.log.info(
-                                    `onStreamData(): received mute ${command} from ${dante ? `"${danteDevice}" ` : ''}OID: "${ext1}" value: ${ext2}`,
+                                    `onStreamData(): received mute ${command} from ${remote ? `${remote} ${remoteDevice}` : 'device'} OID: "${ext1}" value: ${ext2}`,
                                 );
                                 this.setGain(command, ext1, ext2);
                                 break;
@@ -1046,23 +1048,23 @@ class Extron extends utils.Adapter {
                                 if (ext1.startsWith('460')) {
                                     // digital input AEC config change
                                     this.log.info(
-                                        `onStreamData(): received input AEC config change from ${dante ? `"${danteDevice}" ` : ''}OID: "${ext1}" value: ${ext2}`,
+                                        `onStreamData(): received input AEC config change from ${remote ? `${remote} ${remoteDevice}` : 'device'} OID: "${ext1}" value: ${ext2}`,
                                     );
                                 } else if (ext1.startsWith('590')) {
                                     // input automix config change
                                     this.log.info(
-                                        `onStreamData(): received input automix config change from ${dante ? `"${danteDevice}" ` : ''}OID: "${ext1}" value: ${ext2}`,
+                                        `onStreamData(): received input automix config change from ${remote ? `${remote} ${remoteDevice}` : 'device'} OID: "${ext1}" value: ${ext2}`,
                                     );
                                 } else {
                                     this.log.warn(
-                                        `onStreamData(): unknown OID: "${ext1}" for ${dante ? `"${danteDevice}" ` : ''}command: "${command}"`,
+                                        `onStreamData(): unknown OID: "${ext1}" for ${remote ? `${remote} ${remoteDevice}` : 'device'} command: "${command}"`,
                                     );
                                 }
                                 break;
 
                             case 'DSO': // filter slope 0=6dB/O, 1=12dB/O ... 7=48dB/O
                                 this.log.info(
-                                    `onStreamData(): received filter slope change from ${dante ? `"${danteDevice}" ` : ''}OID : "${ext1}" value "${6 + Number(ext2) * 6}dB/O"`,
+                                    `onStreamData(): received filter slope change from ${remote ? `${remote} ${remoteDevice}` : 'device'} OID : "${ext1}" value "${6 + Number(ext2) * 6}dB/O"`,
                                 );
                                 break;
 
@@ -1070,39 +1072,39 @@ class Extron extends utils.Adapter {
                                 if (ext1.startsWith('2')) {
                                     // mixpoint automixer status change
                                     this.log.info(
-                                        `onStreamData(): received mixpoint automixer status change from ${dante ? `"${danteDevice}" ` : ''}OID : "${ext1}" value "${ext2}"`,
+                                        `onStreamData(): received mixpoint automixer status change from ${remote ? `${remote} ${remoteDevice}` : 'device'} OID : "${ext1}" value "${ext2}"`,
                                     );
                                 } else if (ext1.startsWith('400')) {
                                     // input polarity change
                                     this.log.info(
-                                        `onStreamData(): received input polarity change change from ${dante ? `"${danteDevice}" ` : ''}OID: "${ext1}" value: "${ext2}"`,
+                                        `onStreamData(): received input polarity change change from ${remote ? `${remote} ${remoteDevice}` : 'device'} OID: "${ext1}" value: "${ext2}"`,
                                     );
                                 } else if (ext1.startsWith('590')) {
                                     // input automixer last mic change
                                     this.log.info(
-                                        `onStreamData(): received automix last mic change from ${dante ? `"${danteDevice}" ` : ''}OID: "${ext1}" value: "${ext2}"`,
+                                        `onStreamData(): received automix last mic change from ${remote ? `${remote} ${remoteDevice}` : 'device'} OID: "${ext1}" value: "${ext2}"`,
                                     );
                                 } else if (ext1.startsWith('600')) {
                                     // output polarity change
                                     this.log.info(
-                                        `onStreamData(): received output polarity change change from ${dante ? `"${danteDevice}" ` : ''}OID: "${ext1}" value: "${ext2}"`,
+                                        `onStreamData(): received output polarity change change from ${remote ? `${remote} ${remoteDevice}` : 'device'} OID: "${ext1}" value: "${ext2}"`,
                                     );
                                 } else {
                                     this.log.warn(
-                                        `onStreamData(): unknown OID: "${ext1}" for ${dante ? `"${danteDevice}" ` : ''}command: "${command}"`,
+                                        `onStreamData(): unknown OID: "${ext1}" for ${remote ? `${remote} ${remoteDevice}` : 'device'} command: "${command}"`,
                                     );
                                 }
                                 break;
 
                             case 'DSQ': // filter q-factor change
                                 this.log.info(
-                                    `onStreamData(): received filter Q-factor change from ${dante ? `"${danteDevice}" ` : ''}OID : "${ext1}" value "${Number(ext2) / 1000}"`,
+                                    `onStreamData(): received filter Q-factor change from ${remote ? `${remote} ${remoteDevice}` : 'device'} OID : "${ext1}" value "${Number(ext2) / 1000}"`,
                                 );
                                 break;
 
                             case 'DSR': // dynamics ratio
                                 this.log.info(
-                                    `onStreamData(): received ratio change from ${dante ? `"${danteDevice}" ` : ''}OID : "${ext1}" value "${ext2}"`,
+                                    `onStreamData(): received ratio change from ${remote ? `${remote} ${remoteDevice}` : 'device'} OID : "${ext1}" value "${ext2}"`,
                                 );
                                 break;
 
@@ -1110,54 +1112,54 @@ class Extron extends utils.Adapter {
                                 if (ext1.startsWith('44')) {
                                     // input dynamics threshold change
                                     this.log.info(
-                                        `onStreamData(): received a threshold change from ${dante ? `"${danteDevice}" ` : ''}OID : "${ext1}" value: "${ext2}"`,
+                                        `onStreamData(): received a threshold change from ${remote ? `${remote} ${remoteDevice}` : 'device'} OID : "${ext1}" value: "${ext2}"`,
                                     );
                                     this.setDynamicsThreshold(ext1, ext2);
                                 } else if (ext1.startsWith('450')) {
                                     // input delay reference temperature change
                                     this.log.info(
-                                        `onStreamData(): received a delay ref temperature change from ${dante ? `"${danteDevice}" ` : ''}OID : "${ext1}" value: "${ext2}°F"`,
+                                        `onStreamData(): received a delay ref temperature change from ${remote ? `${remote} ${remoteDevice}` : 'device'} OID : "${ext1}" value: "${ext2}°F"`,
                                     );
                                 } else if (ext1.startsWith('480')) {
                                     // input dynamics threshold change
                                     this.log.info(
-                                        `onStreamData(): received a threshold change from ${dante ? `"${danteDevice}" ` : ''}OID : "${ext1}" value: "${ext2}°F"`,
+                                        `onStreamData(): received a threshold change from ${remote ? `${remote} ${remoteDevice}` : 'device'} OID : "${ext1}" value: "${ext2}°F"`,
                                     );
                                 } else if (ext1.startsWith('540')) {
                                     // input dynamics threshold change
                                     this.log.info(
-                                        `onStreamData(): received a threshold change from ${dante ? `"${danteDevice}" ` : ''}OID : "${ext1}" value: "${ext2}°F"`,
+                                        `onStreamData(): received a threshold change from ${remote ? `${remote} ${remoteDevice}` : 'device'} OID : "${ext1}" value: "${ext2}°F"`,
                                     );
                                 } else if (ext1.startsWith('550')) {
                                     // input delay reference temperature change
                                     this.log.info(
-                                        `onStreamData(): received a delay ref temperature change from ${dante ? `"${danteDevice}" ` : ''}OID : "${ext1}" value: "${ext2}°F"`,
+                                        `onStreamData(): received a delay ref temperature change from ${remote ? `${remote} ${remoteDevice}` : 'device'} OID : "${ext1}" value: "${ext2}°F"`,
                                     );
                                 } else if (ext1.startsWith('590')) {
                                     // input dynamics threshold change
                                     this.log.info(
-                                        `onStreamData(): received a threshold change from ${dante ? `"${danteDevice}" ` : ''}OID : "${ext1}" value: "${ext2}°F"`,
+                                        `onStreamData(): received a threshold change from ${remote ? `${remote} ${remoteDevice}` : 'device'} OID : "${ext1}" value: "${ext2}°F"`,
                                     );
                                 } else if (ext1.startsWith('640')) {
                                     // output dynamics block
                                     this.log.info(
-                                        `onStreamData(): received output dynamics threshold change from ${dante ? `"${danteDevice}" ` : ''}OID : "${ext1}" value: "${ext2}"`,
+                                        `onStreamData(): received output dynamics threshold change from ${remote ? `${remote} ${remoteDevice}` : 'device'} OID : "${ext1}" value: "${ext2}"`,
                                     );
                                 } else if (ext1.startsWith('650')) {
                                     // output delay reference temperature change
                                     this.log.info(
-                                        `onStreamData(): received a delay ref temperature change from ${dante ? `"${danteDevice}" ` : ''}OID : "${ext1}" value: "${ext2}°F"`,
+                                        `onStreamData(): received a delay ref temperature change from ${remote ? `${remote} ${remoteDevice}` : 'device'} OID : "${ext1}" value: "${ext2}°F"`,
                                     );
                                 } else {
                                     this.log.warn(
-                                        `onStreamData(): unknown OID: "${ext1}" for ${dante ? `"${danteDevice}" ` : ''}command: "${command}"`,
+                                        `onStreamData(): unknown OID: "${ext1}" for ${remote ? `${remote} ${remoteDevice}` : 'device'} command: "${command}"`,
                                     );
                                 }
                                 break;
 
                             case 'DSU': // delay unit change 0=samples, 1=ms, 2=fuß, 3=m
                                 this.log.info(
-                                    `onStreamData(): received delay unit change from ${dante ? `"${danteDevice}" ` : ''}OID : "${ext1}" value "${ext2}"`,
+                                    `onStreamData(): received delay unit change from ${remote ? `${remote} ${remoteDevice}` : 'device'} OID : "${ext1}" value "${ext2}"`,
                                 );
                                 break;
 
@@ -1168,21 +1170,21 @@ class Extron extends utils.Adapter {
                                 if (ext1.startsWith('44')) {
                                     // input dynamics block
                                     this.log.info(
-                                        `onStreamData(): received input AGC window change from ${dante ? `"${danteDevice}" ` : ''}OID : "${ext1}" value: "${ext2}"`,
+                                        `onStreamData(): received input AGC window change from ${remote ? `${remote} ${remoteDevice}` : 'device'} OID : "${ext1}" value: "${ext2}"`,
                                     );
                                 } else if (ext1.startsWith('540')) {
                                     // virtual return dynamics block
                                     this.log.info(
-                                        `onStreamData(): received virtual return AGC window change from ${dante ? `"${danteDevice}" ` : ''}OID : "${ext1}" value: "${ext2}"`,
+                                        `onStreamData(): received virtual return AGC window change from ${remote ? `${remote} ${remoteDevice}` : 'device'} OID : "${ext1}" value: "${ext2}"`,
                                     );
                                 } else if (ext1.startsWith('640')) {
                                     // output dynamics block
                                     this.log.info(
-                                        `onStreamData(): received output AGC window change from ${dante ? `"${danteDevice}" ` : ''}OID : "${ext1}" value: "${ext2}"`,
+                                        `onStreamData(): received output AGC window change from ${remote ? `${remote} ${remoteDevice}` : 'device'} OID : "${ext1}" value: "${ext2}"`,
                                     );
                                 } else {
                                     this.log.warn(
-                                        `onStreamData(): unknown OID: "${ext1}" for ${dante ? `"${danteDevice}" ` : ''}command: "${command}"`,
+                                        `onStreamData(): unknown OID: "${ext1}" for ${remote ? `${remote} ${remoteDevice}` : 'device'} command: "${command}"`,
                                     );
                                 }
                                 break;
@@ -1191,7 +1193,7 @@ class Extron extends utils.Adapter {
                                 // dyn 0=no, 1=cmp, 2=lim, 3=gate, 4=agc
                                 // filter 0=no, 1= HP Butterworth, 2 = LP Butterworth, 3= Bass/Treble, 4= pra. EQ, 5= notvh EQ, 6=HP Bessel, 7= LP Bessel, 8= HP Linkwitz, 9= LP Linkwitz, 10 = Loudness
                                 this.log.info(
-                                    `onStreamData(): received DSP block type change from ${dante ? `"${danteDevice}" ` : ''}OID : "${ext1}" value "${ext2}"`,
+                                    `onStreamData(): received DSP block type change from ${remote ? `${remote} ${remoteDevice}` : 'device'} OID : "${ext1}" value "${ext2}"`,
                                 );
                                 this.setDspBlockType(ext1, ext2);
                                 break;
@@ -1200,21 +1202,21 @@ class Extron extends utils.Adapter {
                                 if (ext1.startsWith('2')) {
                                     // mixPoint processing bypass change
                                     this.log.info(
-                                        `onStreamData(): processing bypass status change from ${dante ? `"${danteDevice}" ` : ''}OID: "${ext1}" value: ${ext2}`,
+                                        `onStreamData(): processing bypass status change from ${remote ? `${remote} ${remoteDevice}` : 'device'} OID: "${ext1}" value: ${ext2}`,
                                     );
                                 } else if (ext1.startsWith('400')) {
                                     // input phantom power change
                                     this.log.info(
-                                        `onStreamData(): Phantom power status change from ${dante ? `"${danteDevice}" ` : ''}OID: "${ext1}" value: ${ext2}`,
+                                        `onStreamData(): Phantom power status change from ${remote ? `${remote} ${remoteDevice}` : 'device'} OID: "${ext1}" value: ${ext2}`,
                                     );
                                 } else if (ext1.startsWith('590')) {
                                     // input automixer status change
                                     this.log.info(
-                                        `onStreamData(): automixer status change from ${dante ? `"${danteDevice}" ` : ''}OID: "${ext1}" value: ${ext2}`,
+                                        `onStreamData(): automixer status change from ${remote ? `${remote} ${remoteDevice}` : 'device'} OID: "${ext1}" value: ${ext2}`,
                                     );
                                 } else {
                                     this.log.warn(
-                                        `onStreamData(): unknown OID: "${ext1}" for ${dante ? `"${danteDevice}" ` : ''}command: "${command}"`,
+                                        `onStreamData(): unknown OID: "${ext1}" for ${remote ? `${remote} ${remoteDevice}` : 'device'} command: "${command}"`,
                                     );
                                 }
                                 break;
@@ -1487,13 +1489,13 @@ class Extron extends utils.Adapter {
                                 this.log.info(
                                     `onStreamData(): received available remote devices: [${ext2.split('*')}]`,
                                 );
-                                this.setDanteDevices(ext2.split('*'));
+                                this.setremoteDevices(ext2.split('*'));
                                 this.checkConfiguredRemoteDevices();
                                 break;
 
                             case 'EXPDK': // device status
                                 this.log.info(
-                                    `onStreamData(): received ${dante ? `"${danteDevice}" ` : ''}device status: "${ext2}"`,
+                                    `onStreamData(): received ${remote ? `${remote} ${remoteDevice}` : 'device'} device status: "${ext2}"`,
                                 );
                                 break;
 
@@ -1701,7 +1703,7 @@ class Extron extends utils.Adapter {
         try {
             if (device != '') {
                 this.log.debug(`setVerboseMode(): DANTE device "${device}" set verbose mode`);
-                this.danteDevices[device].isVerboseMode = true;
+                this.remoteDevices[device].isVerboseMode = true;
             } else {
                 this.log.debug('setVerboseMode(): Extron device set verbose mode');
                 this.isVerboseMode = true;
@@ -1767,7 +1769,7 @@ class Extron extends utils.Adapter {
      * cmd = 2I
      */
     getDescription(device = '') {
-        if (device != '' && !this.danteDevices[device].model.startsWith('AXI')) {
+        if (device != '' && !this.remoteDevices[device].model.startsWith('AXI')) {
             // AXI devices do not support "2I" SIS command
             try {
                 this.log.debug(`getDescription(): requesting ${device} description`);
@@ -1802,8 +1804,8 @@ class Extron extends utils.Adapter {
                         this.log.debug(`queryStatus(): Extron send query poll #${this.pollCount}`);
                     }
                     this.streamSend('Q');
-                    for (const device of Object.keys(this.danteDevices)) {
-                        if (this.danteDevices[device].connectionState == 'CONNECTED') {
+                    for (const device of Object.keys(this.remoteDevices)) {
+                        if (this.remoteDevices[device].connectionState == 'CONNECTED') {
                             this.streamSend('Q', device);
                         }
                     }
@@ -1883,7 +1885,7 @@ class Extron extends utils.Adapter {
                 this.log.info(
                     `createDeviceCommonAsync(): creating ${deviceName} "${JSON.stringify(this.config.remoteDevices.find(device => device.danteName == deviceName))}"`,
                 );
-                this.danteDevices[deviceName] = JSON.parse(
+                this.remoteDevices[deviceName] = JSON.parse(
                     JSON.stringify(this.config.remoteDevices.find(device => device.danteName == deviceName)),
                 );
             }
@@ -1900,7 +1902,7 @@ class Extron extends utils.Adapter {
      */
     async createDatabaseAsync(deviceName) {
         const device = deviceName
-            ? Object.keys(this.devices).find(device => this.devices[device].pno == this.danteDevices[deviceName].pno)
+            ? Object.keys(this.devices).find(device => this.devices[device].pno == this.remoteDevices[deviceName].pno)
             : this.config.device;
         const deviceType = this.devices[device].short;
         this.log.info(`createDatabase(): for "${device}", "${deviceType}"`);
@@ -2199,12 +2201,12 @@ class Extron extends utils.Adapter {
             this.errorHandler(err, 'createDatabase');
         }
         if (deviceName) {
-            this.danteDevices[deviceName].grpCmdBuf = new Array(65).fill([]); // buffer for group command while a group deletion is pending
-            this.danteDevices[deviceName].groupTypes = new Array(65); // prepare array to hold the type of groups
-            this.danteDevices[deviceName].groupTypes.fill(0);
-            this.danteDevices[deviceName].groupMembers = new Array(65); // prepare array to hold actual group members
-            this.danteDevices[deviceName].groupMembers.fill([]);
-            this.danteDevices[deviceName].grpDelPnd = new Array(65).fill(false); // prepare array to flag group deletions pending
+            this.remoteDevices[deviceName].grpCmdBuf = new Array(65).fill([]); // buffer for group command while a group deletion is pending
+            this.remoteDevices[deviceName].groupTypes = new Array(65); // prepare array to hold the type of groups
+            this.remoteDevices[deviceName].groupTypes.fill(0);
+            this.remoteDevices[deviceName].groupMembers = new Array(65); // prepare array to hold actual group members
+            this.remoteDevices[deviceName].groupMembers.fill([]);
+            this.remoteDevices[deviceName].grpDelPnd = new Array(65).fill(false); // prepare array to flag group deletions pending
         }
         this.log.info(`createDatabaseAsync(): ${deviceName} completed`);
     }
@@ -2440,7 +2442,7 @@ class Extron extends utils.Adapter {
                                     break;
 
                                 case 'available':
-                                    this.getDanteDevices();
+                                    this.getremoteDevices();
                                     break;
 
                                 case 'connected':
@@ -2774,17 +2776,17 @@ class Extron extends utils.Adapter {
     setDevicePartnumber(deviceName, partNumber) {
         if (deviceName != '') {
             // () => for (const device of this.devices) if (device.pno == partNumber) return device.model;
-            this.danteDevices[deviceName].pno = partNumber;
-            this.danteDevices[deviceName].deviceType = Object.keys(this.devices).find(
+            this.remoteDevices[deviceName].pno = partNumber;
+            this.remoteDevices[deviceName].deviceType = Object.keys(this.devices).find(
                 device => this.devices[device].pno == partNumber,
             );
-            this.danteDevices[deviceName].remoteDeviceType = Object.keys(this.devices).find(
+            this.remoteDevices[deviceName].remoteDeviceType = Object.keys(this.devices).find(
                 device => this.devices[device].pno == partNumber,
             );
-            this.danteDevices[deviceName].model = this.devices[this.danteDevices[deviceName].deviceType].model;
+            this.remoteDevices[deviceName].model = this.devices[this.remoteDevices[deviceName].deviceType].model;
             this.setState(`dante.${deviceName}.device.pno`, partNumber, true);
-            this.setState(`dante.${deviceName}.device.model`, this.danteDevices[deviceName].model, true);
-            //this.setState(`dante.${deviceName}.device.type`, this.danteDevices[deviceName].deviceType, true);
+            this.setState(`dante.${deviceName}.device.model`, this.remoteDevices[deviceName].model, true);
+            //this.setState(`dante.${deviceName}.device.type`, this.remoteDevices[deviceName].deviceType, true);
         } else {
             this.device.pno = partNumber;
             this.setState(`device.pno`, partNumber, true);
@@ -2816,7 +2818,7 @@ class Extron extends utils.Adapter {
      */
     setDeviceModel(deviceName, deviceModel) {
         if (deviceName != '') {
-            this.danteDevices[deviceName].model = deviceModel;
+            this.remoteDevices[deviceName].model = deviceModel;
             this.setState(`dante.${deviceName}.device.model`, deviceModel, true);
         } else {
             this.device.model = deviceModel;
@@ -2853,7 +2855,7 @@ class Extron extends utils.Adapter {
             if (idArray[0] == 'dante') {
                 idType = idArray[3];
                 idBlock = idArray[5];
-                device = this.devices[Object.keys(this.danteDevices).find(device => device == idArray[1])].short;
+                device = this.devices[Object.keys(this.remoteDevices).find(device => device == idArray[1])].short;
             } else {
                 idType = idArray[1];
                 idBlock = idArray[3];
@@ -3688,7 +3690,7 @@ class Extron extends utils.Adapter {
      * @param {string | void} device the device for which to queue
      */
     queueGrpCmd(group, cmd, device = '') {
-        const _grpCmdBuf = device == '' ? this.grpCmdBuf : this.danteDevices[device].grpCmdBuf;
+        const _grpCmdBuf = device == '' ? this.grpCmdBuf : this.remoteDevices[device].grpCmdBuf;
 
         this.log.info(`queueGrpCmd(): pushing "${this.decodeBufferToLog(cmd)}" to ${device} group #${group} buffer`);
         _grpCmdBuf[group].push(cmd); // push command to buffer
@@ -3701,7 +3703,7 @@ class Extron extends utils.Adapter {
      * @param {string | void} device the device for which to queue
      */
     sendGrpCmdBuf(group, device = '') {
-        const _grpCmdBuf = device == '' ? this.grpCmdBuf : this.danteDevices[device].grpCmdBuf;
+        const _grpCmdBuf = device == '' ? this.grpCmdBuf : this.remoteDevices[device].grpCmdBuf;
 
         this.log.info(`sendGrpCmdBuf: processing ${_grpCmdBuf[group].length} queued commands on group "${group}"`);
         while (_grpCmdBuf[group].length > 0) {
@@ -3722,7 +3724,7 @@ class Extron extends utils.Adapter {
         for (let grpIdx = 1; grpIdx < 65; grpIdx++) {
             grpId = 0;
             //this.log.debug(`checkGrpMember(): ${grpIdx} ${this.groupMembers[grpIdx]}`);
-            grpMembers = device == '' ? this.groupMembers[grpIdx] : this.danteDevices[device].groupMembers[grpIdx];
+            grpMembers = device == '' ? this.groupMembers[grpIdx] : this.remoteDevices[device].groupMembers[grpIdx];
             if (grpMembers.includes(oid)) {
                 grpId = grpIdx;
                 break;
@@ -3763,7 +3765,7 @@ class Extron extends utils.Adapter {
         const oid = this.id2oid(baseId);
         const cmd = `WO${group}*${oid}GRPM\r`;
         if (oid) {
-            if (device == '' ? this.grpDelPnd[group] == false : this.danteDevices[device].grpDelPnd[group] == false) {
+            if (device == '' ? this.grpDelPnd[group] == false : this.remoteDevices[device].grpDelPnd[group] == false) {
                 try {
                     this.streamSend(cmd, device); // send comman
                 } catch (err) {
@@ -3784,7 +3786,7 @@ class Extron extends utils.Adapter {
      */
     setGroupMembers(group, members, device = '') {
         const stateMembers = [];
-        const _groupMembers = device == '' ? this.groupMembers : this.danteDevices[device].groupMembers;
+        const _groupMembers = device == '' ? this.groupMembers : this.remoteDevices[device].groupMembers;
         try {
             //if ((members === undefined) || (members.length === 0)) {
             if (members === undefined) {
@@ -3844,8 +3846,8 @@ class Extron extends utils.Adapter {
      */
     sendDeleteGroup(group, device = '') {
         const cmd = `WZ${group}GRPM\r`;
-        const _grpDelPnd = device == '' ? this.grpDelPnd : this.danteDevices[device].grpDelPnd;
-        const _grpCmdBuf = device == '' ? this.grpCmdBuf : this.danteDevices[device].grpCmdBuf;
+        const _grpDelPnd = device == '' ? this.grpDelPnd : this.remoteDevices[device].grpDelPnd;
+        const _grpCmdBuf = device == '' ? this.grpCmdBuf : this.remoteDevices[device].grpCmdBuf;
         try {
             if (_grpDelPnd[group] == false) {
                 this.streamSend(cmd, device);
@@ -3868,8 +3870,8 @@ class Extron extends utils.Adapter {
      */
     getGroupLevel(group, device = '') {
         const cmd = `WD${group}GRPM\r`;
-        const _grpDelPnd = device == '' ? this.grpDelPnd : this.danteDevices[device].grpDelPnd;
-        const _groupTypes = device == '' ? this.groupTypes : this.danteDevices[device].groupTypes;
+        const _grpDelPnd = device == '' ? this.grpDelPnd : this.remoteDevices[device].grpDelPnd;
+        const _groupTypes = device == '' ? this.groupTypes : this.remoteDevices[device].groupTypes;
 
         if (_grpDelPnd[group] == false) {
             try {
@@ -3894,8 +3896,8 @@ class Extron extends utils.Adapter {
      * cmd = D[group]*[level]GRPM
      */
     sendGroupLevel(group, level, device = '') {
-        const _groupTypes = device == '' ? this.groupTypes : this.danteDevices[device].grouupTypes;
-        const _grpDelPnd = device == '' ? this.grpDelPnd : this.danteDevices[device].grpDelPnd;
+        const _groupTypes = device == '' ? this.groupTypes : this.remoteDevices[device].grouupTypes;
+        const _grpDelPnd = device == '' ? this.grpDelPnd : this.remoteDevices[device].grpDelPnd;
         let cmd = '';
         switch (_groupTypes[group]) {
             case 6: // gain group
@@ -3933,7 +3935,7 @@ class Extron extends utils.Adapter {
      * @param {string | void} device the device to store the data
      */
     setGroupLevel(group, level, device = '') {
-        const _groupTypes = device == '' ? this.groupTypes : this.danteDevices[device].grouupTypes;
+        const _groupTypes = device == '' ? this.groupTypes : this.remoteDevices[device].grouupTypes;
         const baseId = device == '' ? '' : `dante.${device}.`;
         try {
             const groupStr = group.toString().padStart(2, '0');
@@ -3976,7 +3978,7 @@ class Extron extends utils.Adapter {
      */
     getGroupType(group, device = '') {
         const cmd = `WP${group}GRPM\r`;
-        const _grpDelPnd = device == '' ? this.grpDelPnd : this.danteDevices[device].grpDelPnd;
+        const _grpDelPnd = device == '' ? this.grpDelPnd : this.remoteDevices[device].grpDelPnd;
         if (_grpDelPnd[group] == false) {
             try {
                 this.streamSend(cmd, device); // send command
@@ -3998,7 +4000,7 @@ class Extron extends utils.Adapter {
      */
     sendGroupType(group, type, device = '') {
         const cmd = `WP${group}*${type}GRPM\r`;
-        const _grpDelPnd = device == '' ? this.grpDelPnd : this.danteDevices[device].grpDelPnd;
+        const _grpDelPnd = device == '' ? this.grpDelPnd : this.remoteDevices[device].grpDelPnd;
         if (_grpDelPnd[group] == false) {
             try {
                 this.streamSend(cmd, device); // send command
@@ -4022,7 +4024,7 @@ class Extron extends utils.Adapter {
         if (device == '') {
             this.groupTypes[Number(group)] = Number(type);
         } else {
-            this.danteDevices[device].groupTypes[Number(group)] = Number(type);
+            this.remoteDevices[device].groupTypes[Number(group)] = Number(type);
         }
         try {
             this.setState(
@@ -4044,7 +4046,7 @@ class Extron extends utils.Adapter {
      */
     getGroupLimits(group, device = '') {
         const cmd = `WL${group}GRPM\r`;
-        const _grpDelPnd = device == '' ? this.grpDelPnd : this.danteDevices[device].grpDelPnd;
+        const _grpDelPnd = device == '' ? this.grpDelPnd : this.remoteDevices[device].grpDelPnd;
 
         if (_grpDelPnd[group] == false) {
             try {
@@ -4068,7 +4070,7 @@ class Extron extends utils.Adapter {
      */
     sendGroupLimits(group, upper, lower, device = '') {
         const cmd = `WL${group}*${upper}*${lower}GRPM\r`;
-        const _grpDelPnd = device == '' ? this.grpDelPnd : this.danteDevices[device].grpDelPnd;
+        const _grpDelPnd = device == '' ? this.grpDelPnd : this.remoteDevices[device].grpDelPnd;
 
         if (_grpDelPnd[group] == false) {
             try {
@@ -4115,7 +4117,7 @@ class Extron extends utils.Adapter {
      */
     getGroupName(group, device = '') {
         const cmd = `WN${group}GRPM\r`;
-        const _grpDelPnd = device == '' ? this.grpDelPnd : this.danteDevices[device].grpDelPnd;
+        const _grpDelPnd = device == '' ? this.grpDelPnd : this.remoteDevices[device].grpDelPnd;
 
         if (_grpDelPnd[group] == false) {
             try {
@@ -4138,7 +4140,7 @@ class Extron extends utils.Adapter {
      */
     sendGroupName(group, name, device = '') {
         const cmd = `WN${group}*${name}GRPM\r`;
-        const _grpDelPnd = device == '' ? this.grpDelPnd : this.danteDevices[device].grpDelPnd;
+        const _grpDelPnd = device == '' ? this.grpDelPnd : this.remoteDevices[device].grpDelPnd;
         if (_grpDelPnd[group] == false) {
             try {
                 this.streamSend(cmd, device); // send command
@@ -4662,11 +4664,11 @@ class Extron extends utils.Adapter {
      * get available DANTE devices
      * cmd = AEXPR
      */
-    getDanteDevices() {
+    getremoteDevices() {
         try {
             this.streamSend(`WAEXPR\r`);
         } catch (err) {
-            this.errorHandler(err, 'getDanteDevices');
+            this.errorHandler(err, 'getremoteDevices');
         }
     }
 
@@ -4676,12 +4678,12 @@ class Extron extends utils.Adapter {
      *
      * @param {Array} deviceList the list of devices to store in database
      */
-    setDanteDevices(deviceList) {
+    setremoteDevices(deviceList) {
         try {
             this.setState(`dante.available`, JSON.stringify(deviceList), true);
             for (const deviceName of deviceList) {
-                if (typeof this.danteDevices[deviceName] == 'undefined') {
-                    this.danteDevices[deviceName] = {
+                if (typeof this.remoteDevices[deviceName] == 'undefined') {
+                    this.remoteDevices[deviceName] = {
                         connectionState: 'AVAILABLE',
                         deviceActive: false,
                         danteName: deviceName,
@@ -4692,12 +4694,12 @@ class Extron extends utils.Adapter {
                 this.createDeviceCommonAsync(deviceName);
             }
         } catch (err) {
-            this.errorHandler(err, 'setDanteDevices');
+            this.errorHandler(err, 'setremoteDevices');
         }
     }
 
     /**
-     * control danteDeviceconnection
+     * control remoteDeviceconnection
      *
      * @param {string} deviceName the device to control the connection for
      * @param {number | boolean} state the state to send
@@ -4735,7 +4737,7 @@ class Extron extends utils.Adapter {
         try {
             this.log.debug(`setDanteConnections(): set dante.${deviceName}.info.connection ${state}`);
             this.setState(`dante.${deviceName}.info.connection`, state, true);
-            this.danteDevices[deviceName].connectionState = state ? 'CONNECTED' : 'AVAILABLE';
+            this.remoteDevices[deviceName].connectionState = state ? 'CONNECTED' : 'AVAILABLE';
         } catch (err) {
             this.errorHandler(err, 'setDanteConnection');
         }
@@ -4764,7 +4766,7 @@ class Extron extends utils.Adapter {
             this.setState(`dante.connected`, JSON.stringify(deviceList), true);
             if (deviceList.length) {
                 for (const deviceName of deviceList) {
-                    this.danteDevices[deviceName].connectionState = 'CONNECTED';
+                    this.remoteDevices[deviceName].connectionState = 'CONNECTED';
                     this.log.debug(`setDanteConnections(): set dante.${deviceName}.info.connection TRUE`);
                     this.setState(`dante.${deviceName}.info.connection`, true, true);
                 }
@@ -4788,7 +4790,7 @@ class Extron extends utils.Adapter {
     /** END DANTE control messages */
 
     /**
-     * determine the database id from ${dante?'"'+danteDevice+'" ':''}OID e.g. 20002 -> in.inputs.01.mixPoints.O03
+     * determine the database id from ${dante?'"'+remoteDevice+'" ':''}OID e.g. 20002 -> in.inputs.01.mixPoints.O03
      *
      * @param {string} oid the oid to process
      * @param {string | void} deviceName name of the device for which this conversion is processed
@@ -5736,7 +5738,7 @@ class Extron extends utils.Adapter {
                                 break;
 
                             case 'available':
-                                this.getDanteDevices();
+                                this.getremoteDevices();
                                 break;
 
                             case 'connected':
@@ -5888,20 +5890,20 @@ class Extron extends utils.Adapter {
                     case 'getRemoteDevices':
                         this.log.debug(`onMessage getRemoteDevices: ${JSON.stringify(obj)}`);
                         // mix native and newly discovered devices
-                        this.log.debug(`onMessage this.danteDevices: ${JSON.stringify(this.danteDevices)}`);
-                        for (const device of Object.keys(this.danteDevices)) {
+                        this.log.debug(`onMessage this.remoteDevices: ${JSON.stringify(this.remoteDevices)}`);
+                        for (const device of Object.keys(this.remoteDevices)) {
                             if (
-                                localRemoteDevices.some(item => item.danteName === this.danteDevices[device].danteName)
+                                localRemoteDevices.some(item => item.danteName === this.remoteDevices[device].danteName)
                             ) {
                                 // We found at least one object that we're looking for!
                                 this.log.debug(
-                                    `onMessage: Value already in remoteDevices: ${this.danteDevices[device].danteName}`,
+                                    `onMessage: Value already in remoteDevices: ${this.remoteDevices[device].danteName}`,
                                 );
                             } else {
                                 this.log.debug(
-                                    `onMessage: Pushing value : ${this.danteDevices[device].danteName} to remoteDevices`,
+                                    `onMessage: Pushing value : ${this.remoteDevices[device].danteName} to remoteDevices`,
                                 );
-                                localRemoteDevices.push(this.danteDevices[device]);
+                                localRemoteDevices.push(this.remoteDevices[device]);
                             }
                         }
                         this.sendTo(
