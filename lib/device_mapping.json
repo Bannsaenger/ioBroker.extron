@@ -790,6 +790,6 @@
             "zh-cn": "NAV System Manager"
         },
         "connectionType": "network",
-        "objects": ["common"]
+        "objects": ["common", "navrelay"]
     }
 }

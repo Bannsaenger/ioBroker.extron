@@ -3908,6 +3908,44 @@
             "native": {}
         }
     ],
+    "navrelay": [
+        {
+            "_id": "nav",
+            "type": "folder",
+            "common": {
+                "name": "nav devices"
+            },
+            "native": {}
+        },
+        {
+            "_id": "nav.available",
+            "type": "state",
+            "common": {
+                "name": "available",
+                "desc": "as received by AEXPR",
+                "role": "list",
+                "type": "array",
+                "read": true,
+                "write": true,
+                "def": "[]"
+            },
+            "native": {}
+        },
+        {
+            "_id": "nav.connected",
+            "type": "state",
+            "common": {
+                "name": "connected",
+                "desc": "as received by LEXPR",
+                "role": "list",
+                "type": "array",
+                "read": true,
+                "write": true,
+                "def": "[]"
+            },
+            "native": {}
+        }
+    ],
     "dsp_dyn": [
         {
             "_id": "dynamics",
