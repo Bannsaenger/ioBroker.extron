@@ -620,10 +620,14 @@ class Extron extends utils.Adapter {
                     }
                 } else {
                     // lookup the command
-                    // const matchArray = answer.match(/([A-Z][a-z]+[A-Z]|\w{3})(\d*)\*?,? ?(.*)/i);    // initial separation detecting eg. "DsG60000*-10"
+                    // const matchArray = answer.match(/([A-Z][a-z]+[A-Z]|\w{3})(\d*)\*?,? ?(.*)/i);    
+                    // initial separation detecting eg. "DsG60000*-10"
+                    // const matchArray = answer.match({(dante@)?(.*)})?([A-Z][a-z]{1,3}[A-Z]|E|\w{3})\*?([\w-]*|\d*),?\*? ?(.*)/i);
+                    // extended to detect encapsulated e.g. DANTE remote responses eg. "{dante@AXI44-92efe7}DsG60000*-10"
                     const matchArray = answer.match(
-                        /({(dante@)?(.*)})?([A-Z][a-z]{1,3}[A-Z]|E|\w{3})([\w-]*|\d*),?\*? ?(.*)/i,
-                    ); // extended to detect encapsulated e.g. DANTE remote responses eg. "{dante@AXI44-92efe7}DsG60000*-10"
+                        /({(dante@)?(.*)})?(?:Out)?([A-Z][a-z]{1,4}|E|\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}|\w{3})\*?(?:In)?(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}|\d*|[\w-]*),?\*? ?(\w*)\*?(\w*)/i,
+                    );  
+                    // NAV encapsulated remote responses like "{12345}DevPa*12345*1"
                     //matchArray[           0        1    2      3                 4                      5              6
                     if (matchArray) {
                         // if any match
@@ -635,9 +639,10 @@ class Extron extends utils.Adapter {
                         const remoteDevice = matchArray[3];
                         const ext1 = matchArray[5] ? matchArray[5] : '';
                         const ext2 = matchArray[6] ? matchArray[6] : '';
+                        const ext3 = matchArray[7] ? matchArray[7] : '';
 
                         this.log.debug(
-                            `onStreamData(): ${remote ? `"${remoteDevice}" ` : ''}command "${command}", ext1 "${ext1}", ext2 "${ext2}"`,
+                            `onStreamData(): ${remote ? `"${remoteDevice}" ` : ''}command "${command}", ext1 "${ext1}", ext2 "${ext2}", ext3 "${ext3}"`,
                         );
 
                         this.pollCount = 0; // reset pollcounter as valid data has been received
@@ -647,7 +652,7 @@ class Extron extends utils.Adapter {
                                 this.log.warn(
                                     `onStreamData(): Error response from ${remote ? `${remote} ${remoteDevice}` : 'device'} '${command}${ext1}': ${errCodes[command + ext1]}}`,
                                 );
-                                break;
+                            break;
 
                             case 'VRB': // verbose mode change
                                 this.log.info(
@@ -657,8 +662,8 @@ class Extron extends utils.Adapter {
                                     this.setVerboseMode(remoteDevice);
                                 } else {
                                     this.setVerboseMode();
-                                }
-                                break;
+                                };
+                            break;
 
                             case 'VER': // received a Version (answer to status query)
                                 switch (ext1) {
@@ -666,7 +671,7 @@ class Extron extends utils.Adapter {
                                         this.log.debug(
                                             `onStreamData(): received ${remote ? `${remote} ${remoteDevice}` : 'device'} detailed firmware version: "${ext2}"`,
                                         );
-                                        break;
+                                    break;
 
                                     case '01':
                                         this.log.debug(
@@ -685,44 +690,44 @@ class Extron extends utils.Adapter {
                                         } else {
                                             this.setState(`device.version`, ext2, true);
                                         }
-                                        break;
+                                    break;
 
                                     case '02':
                                         this.log.debug(
                                             `onStreamData(): received ${remote ? `${remote} ${remoteDevice}` : 'device'} description: "${ext2}"`,
                                         );
-                                        break;
+                                    break;
 
                                     case '03':
                                         this.log.debug(
                                             `onStreamData(): received ${remote ? `${remote} ${remoteDevice}` : 'device'} memory usage: "${ext2}"`,
                                         );
-                                        break;
+                                    break;
 
                                     case '04':
                                         this.log.debug(
                                             `onStreamData(): received ${remote ? `${remote} ${remoteDevice}` : 'device'} user memory usage: "${ext2}"`,
                                         );
-                                        break;
+                                    break;
 
                                     case '14':
                                         this.log.debug(
                                             `onStreamData(): received ${remote ? `${remote} ${remoteDevice}` : 'device'} embedded OS type and version: "${ext2}"`,
                                         );
-                                        break;
+                                    break;
 
                                     case '20':
                                         this.log.debug(
                                             `onStreamData(): received ${remote ? `${remote} ${remoteDevice}` : 'device'} firmware version with build: "${ext2}"`,
                                         );
-                                        break;
+                                    break;
 
                                     default:
                                         this.log.warn(
                                             `onStreamData(): received ${remote ? `${remote} ${remoteDevice}` : 'device'} unknown version information: "${ext2}"`,
                                         );
-                                }
-                                break;
+                                };
+                            break;
 
                             case 'INF': // received device information
                                 switch (ext1) {
@@ -743,7 +748,7 @@ class Extron extends utils.Adapter {
                                             ext2,
                                             true,
                                         );
-                                        break;
+                                    break;
                                     case '02':
                                         this.log.info(
                                             `onStreamData(): received ${remote ? `${remote} ${remoteDevice}` : 'device'}  description: "${ext2}"`,
@@ -761,12 +766,12 @@ class Extron extends utils.Adapter {
                                             ext2,
                                             true,
                                         );
-                                        break;
+                                    break;
                                     default:
                                         this.log.warn(
                                             `onStreamData(): received ${remote ? `${remote} ${remoteDevice}` : 'device'} unknown information: "${ext2}"`,
                                         );
-                                }
+                                };
                                 break;
 
                             case 'IPN': // received a device name
@@ -775,26 +780,26 @@ class Extron extends utils.Adapter {
                                     this.remoteDevices[remoteDevice].name = `${ext2}`;
                                 } else {
                                     this.device.name = `${ext2}`;
-                                }
+                                };
                                 this.log.debug(
                                     `onStreamData(): set ${remote ? `${remote}.${remoteDevice}.device.name` : 'device.name'}: "${ext2}"`,
                                 );
                                 this.setState(`${remote ? `${remote}.${remoteDevice}.` : ''}device.name`, ext2, true);
-                                break;
+                            break;
 
                             case 'PNO': // received Part Number
                                 this.log.info(
                                     `onStreamData(): received ${remote ? `${remote} ${remoteDevice}` : 'device'} partnumber: "${ext1}"`,
                                 );
                                 this.setDevicePartnumber(remote ? remoteDevice : '', ext1);
-                                break;
+                            break;
 
                             // DSP SIS commands
                             case 'DSA': // dynamics attack
                                 this.log.info(
                                     `onStreamData(): received attack time change from ${remote ? `${remote} ${remoteDevice}` : 'device'} OID : "${ext1}" value "${ext2}"`,
                                 );
-                                break;
+                            break;
 
                             case 'DSB':
                                 if (ext1.startsWith('460')) {
@@ -806,8 +811,8 @@ class Extron extends utils.Adapter {
                                     this.log.warn(
                                         `onStreamData(): unknown OID: "${ext1}" for ${remote ? `${remote} ${remoteDevice}` : 'device'} command: "${command}"`,
                                     );
-                                }
-                                break;
+                                };
+                             break;
 
                             case 'DSC':
                                 if (ext1.startsWith('460')) {
@@ -819,8 +824,8 @@ class Extron extends utils.Adapter {
                                     this.log.warn(
                                         `onStreamData(): unknown OID: "${ext1}" for ${remote ? `${remote} ${remoteDevice}` : 'device'} command: "${command}"`,
                                     );
-                                }
-                                break;
+                                };
+                            break;
 
                             case 'DSD':
                                 if (ext1.startsWith('300')) {
@@ -859,8 +864,8 @@ class Extron extends utils.Adapter {
                                     this.log.warn(
                                         `onStreamData(): unknown OID: "${ext1}" for ${remote ? `${remote} ${remoteDevice}` : 'device'} command: "${command}"`,
                                     );
-                                }
-                                break;
+                                };
+                            break;
 
                             case 'DSE': // DSP block bypass change
                                 if (ext1.startsWith('41')) {
@@ -957,21 +962,21 @@ class Extron extends utils.Adapter {
                                     this.log.warn(
                                         `onStreamData(): unknown OID: "${ext1}" for ${remote ? `${remote} ${remoteDevice}` : 'device'} command: "${command}"`,
                                     );
-                                }
-                                break;
+                                };
+                            break;
 
                             case 'DSF': // filter frequency change
                                 this.log.info(
                                     `onStreamData(): received filter frequency change from ${remote ? `${remote} ${remoteDevice}` : 'device'} OID : "${ext1}" value "${ext2}"`,
                                 );
-                                break;
+                            break;
 
                             case 'DSG': // received a gain level change
                                 this.log.info(
                                     `onStreamData(): received mute/gain ${command} from ${remote ? `${remote} ${remoteDevice}` : 'device'} OID: "${ext1}" value: ${ext2}`,
                                 );
                                 this.setGain(command, ext1, ext2);
-                                break;
+                            break;
 
                             case 'DSH':
                                 if (ext1.startsWith('400')) {
@@ -1000,7 +1005,7 @@ class Extron extends utils.Adapter {
                                         `onStreamData(): unknown OID: "${ext1}" for ${remote ? `${remote} ${remoteDevice}` : 'device'} command: "${command}"`,
                                     );
                                 }
-                                break;
+                             break;
 
                             case 'DSJ':
                                 if (ext1.startsWith('400')) {
@@ -1023,26 +1028,26 @@ class Extron extends utils.Adapter {
                                         `onStreamData(): unknown OID: "${ext1}" for ${remote ? `${remote} ${remoteDevice}` : 'device'} command: "${command}"`,
                                     );
                                 }
-                                break;
+                            break;
 
                             case 'DSK': // dynamics knee
                                 this.log.info(
                                     `onStreamData(): received dynamic knee change from ${remote ? `${remote} ${remoteDevice}` : 'device'} OID : "${ext1}" value "${ext2}"`,
                                 );
-                                break;
+                            break;
 
                             case 'DSL': // dynamics release
                                 this.log.info(
                                     `onStreamData(): received release time change from ${remote ? `${remote} ${remoteDevice}` : 'device'} OID : "${ext1}" value "${ext2}"`,
                                 );
-                                break;
+                            break;
 
                             case 'DSM': // received a mute command
                                 this.log.info(
                                     `onStreamData(): received mute ${command} from ${remote ? `${remote} ${remoteDevice}` : 'device'} OID: "${ext1}" value: ${ext2}`,
                                 );
                                 this.setGain(command, ext1, ext2);
-                                break;
+                            break;
 
                             case 'DSN':
                                 if (ext1.startsWith('460')) {
@@ -1060,13 +1065,13 @@ class Extron extends utils.Adapter {
                                         `onStreamData(): unknown OID: "${ext1}" for ${remote ? `${remote} ${remoteDevice}` : 'device'} command: "${command}"`,
                                     );
                                 }
-                                break;
+                            break;
 
                             case 'DSO': // filter slope 0=6dB/O, 1=12dB/O ... 7=48dB/O
                                 this.log.info(
                                     `onStreamData(): received filter slope change from ${remote ? `${remote} ${remoteDevice}` : 'device'} OID : "${ext1}" value "${6 + Number(ext2) * 6}dB/O"`,
                                 );
-                                break;
+                            break;
 
                             case 'DSP':
                                 if (ext1.startsWith('2')) {
@@ -1094,19 +1099,19 @@ class Extron extends utils.Adapter {
                                         `onStreamData(): unknown OID: "${ext1}" for ${remote ? `${remote} ${remoteDevice}` : 'device'} command: "${command}"`,
                                     );
                                 }
-                                break;
+                            break;
 
                             case 'DSQ': // filter q-factor change
                                 this.log.info(
                                     `onStreamData(): received filter Q-factor change from ${remote ? `${remote} ${remoteDevice}` : 'device'} OID : "${ext1}" value "${Number(ext2) / 1000}"`,
                                 );
-                                break;
+                            break;
 
                             case 'DSR': // dynamics ratio
                                 this.log.info(
                                     `onStreamData(): received ratio change from ${remote ? `${remote} ${remoteDevice}` : 'device'} OID : "${ext1}" value "${ext2}"`,
                                 );
-                                break;
+                            break;
 
                             case 'DST':
                                 if (ext1.startsWith('44')) {
@@ -1155,16 +1160,16 @@ class Extron extends utils.Adapter {
                                         `onStreamData(): unknown OID: "${ext1}" for ${remote ? `${remote} ${remoteDevice}` : 'device'} command: "${command}"`,
                                     );
                                 }
-                                break;
+                            break;
 
                             case 'DSU': // delay unit change 0=samples, 1=ms, 2=fuß, 3=m
                                 this.log.info(
                                     `onStreamData(): received delay unit change from ${remote ? `${remote} ${remoteDevice}` : 'device'} OID : "${ext1}" value "${ext2}"`,
                                 );
-                                break;
+                            break;
 
                             case 'DSV': // unsolicited volume/meter level
-                                break;
+                            break;
 
                             case 'DSW': // AGC target window
                                 if (ext1.startsWith('44')) {
@@ -1187,7 +1192,7 @@ class Extron extends utils.Adapter {
                                         `onStreamData(): unknown OID: "${ext1}" for ${remote ? `${remote} ${remoteDevice}` : 'device'} command: "${command}"`,
                                     );
                                 }
-                                break;
+                            break;
 
                             case 'DSY': // DSP block type change
                                 // dyn 0=no, 1=cmp, 2=lim, 3=gate, 4=agc
@@ -1196,7 +1201,7 @@ class Extron extends utils.Adapter {
                                     `onStreamData(): received DSP block type change from ${remote ? `${remote} ${remoteDevice}` : 'device'} OID : "${ext1}" value "${ext2}"`,
                                 );
                                 this.setDspBlockType(ext1, ext2);
-                                break;
+                            break;
 
                             case 'DSZ':
                                 if (ext1.startsWith('2')) {
@@ -1219,7 +1224,7 @@ class Extron extends utils.Adapter {
                                         `onStreamData(): unknown OID: "${ext1}" for ${remote ? `${remote} ${remoteDevice}` : 'device'} command: "${command}"`,
                                     );
                                 }
-                                break;
+                            break;
 
                             // player commands
                             case 'PLAY': //received a play mode command
@@ -1227,28 +1232,28 @@ class Extron extends utils.Adapter {
                                     `onStreamData(): received play mode ${command} for Player: "${ext1}" value: "${ext2}"`,
                                 );
                                 this.setPlayMode(ext1, ext2);
-                                break;
+                            break;
 
                             case 'CPLYA': //received a file association change
                                 this.log.info(
                                     `onStreamData(): received filename for Player: "${ext1}" value: "${ext2}"`,
                                 );
                                 this.setFileName(ext1, ext2);
-                                break;
+                            break;
 
                             case 'CPLYM': //received a set repeat mode change
                                 this.log.info(
                                     `onStreamData(): received repeat mode ${command} for Player: "${ext1}" value: "${ext2}"`,
                                 );
                                 this.setRepeatMode(ext1, ext2);
-                                break;
+                            break;
 
                             case 'IN0': // received HDMI Input Signal status change
                                 if (device === 'sme211') {
                                     this.log.info(`onStreamData(): received HDMI input signal change: "${ext2}"`);
                                     this.setState('player.hdmistatus', Number(ext2), true);
                                 }
-                                break;
+                            break;
                             case 'IN1': // received a tie change from CrossPoint
                             case 'IN2':
                             case 'IN3':
@@ -1259,22 +1264,27 @@ class Extron extends utils.Adapter {
                             case 'IN8':
                                 this.log.info(`onStreamData(): received tie command ${command} for output: ${ext2}`);
                                 this.setTie(command, ext2);
-                                break;
+                            break;
 
                             case 'LOUT': // received a tie change for loop out
                                 this.log.info(`onStreamData(): received tie command input "${ext1}" to loop output`);
                                 this.setState(`connections.3.tie`, Number(ext1), true);
-                                break;
+                            break;
 
                             case 'VMT': // received a video mute change
-                                if (device === 'sme211') {
-                                    this.log.info(`onStreamData(): received video mute change "${ext1}"`);
-                                    this.setState(`connections.1.mute`, Number(ext1), true);
-                                } else {
-                                    this.log.info(
-                                        `onStreamData(): received video mute change for output "${ext1}" value "${ext2}"`,
-                                    );
-                                    this.setState(`connections.${ext1}.mute`, Number(ext2), true);
+                                switch (device) {
+                                    case 'smd202':
+                                        this.log.info(`onStreamData(): received video mute change for output "${ext1}" value "${ext2}"`);
+                                        this.setState(`connections.${ext1}.mute`, Number(ext2), true);
+                                    break;
+                                    case 'NAVigator':
+                                        this.log.info(`onStreamData(): received window wall video mute change for canvas ${ext1}" window "${ext2}" state "${ext3}`);
+                                    break;
+                                    default:
+                                        this.log.info(
+                                            `onStreamData(): received video mute change for output "${ext1}" value "${ext2}"`,
+                                        );
+                                        this.setState(`connections.${ext1}.mute`, Number(ext2), true);
                                 }
                                 break;
 
@@ -1284,28 +1294,28 @@ class Extron extends utils.Adapter {
                                     `onStreamData(): received video playmode for player "${ext1}" value "${ext2}"`,
                                 );
                                 this.setPlayVideo(`player.`, ext1, 2 - Number(ext2));
-                                break;
+                            break;
 
                             case 'PLYRE': // received Video pause change
                                 this.log.info(
                                     `onStreamData(): received video paused for player "${ext1}" value "${ext2}"`,
                                 );
                                 this.setPlayVideo(`player.`, ext1, 2);
-                                break;
+                            break;
 
                             case 'PLYRO': // received video stopped
                                 this.log.info(
                                     `onStreamData(): received video stopped for player "${ext1}" value "${ext2}"`,
                                 );
                                 this.setPlayVideo(`player.`, ext1, 0);
-                                break;
+                            break;
 
                             case 'PLYRR': // received loop state change
                                 this.log.info(
                                     `onStreamData(): received video loop mode for player "${ext1}" value "${ext2}"`,
                                 );
                                 this.setLoopVideo(`player.`, ext1, ext2);
-                                break;
+                            break;
 
                             case 'PLYRU': // received video filepath change
                                 this.log.info(
@@ -1313,38 +1323,38 @@ class Extron extends utils.Adapter {
                                 );
                                 this.setVideoFile(`player.`, ext2);
                                 this.getChannel();
-                                break;
+                            break;
 
                             case 'PLYRY': // received paymode change
                                 this.log.info(
                                     `onStreamData(): received video playmode for player "${ext1}" value "${ext2}"`,
                                 );
                                 this.setPlayVideo(`player.`, ext1, Number(ext2));
-                                break;
+                            break;
 
                             case 'PLYRL': // received playlist change
                                 this.log.info(
                                     `onStreamData(): received current playlist for player "${ext1}" value "${ext2}", requesting filepath`,
                                 );
                                 this.getVideoFile();
-                                break;
+                            break;
 
                             case 'TVPRT': // received TV channelchange
                                 this.log.info(
                                     `onStreamData(): received current channel for player "${ext1}" value "${ext2}"`,
                                 );
                                 this.setChannel(`player.`, ext2);
-                                break;
+                            break;
 
                             case 'TVPRG': // received channel list change
                                 this.log.info(`onStreamData(): received Preset list`);
                                 this.setPresets(ext2);
-                                break;
+                            break;
 
                             case 'AMT': // received audio mue change
                                 this.log.info(`onStreamData(): received Audio Output mute status value "${ext1}"`);
                                 this.setMute('output.attenuation.', Number(ext1));
-                                break;
+                            break;
 
                             case 'VOL': // received audio attenuation chnange
                                 this.log.info(
@@ -1354,10 +1364,10 @@ class Extron extends utils.Adapter {
                                     'output.attenuation.',
                                     this.calculateFaderValue(Number(`${ext1}${ext2}`), 'logAtt'),
                                 );
-                                break;
+                            break;
 
                             case 'SUBTE': // received subtitle display change
-                                break;
+                            break;
 
                             // End SMD202 specific commands
                             // SME211 specific commands
@@ -1365,12 +1375,12 @@ class Extron extends utils.Adapter {
                             case 'STRMY':
                                 this.log.info(`onStreamData(): received streammode "${ext1}"`);
                                 this.setStreamMode(`player.`, Number(ext1));
-                                break;
+                            break;
 
                             case 'STRCE':
                                 this.log.info(`onStreamData(): received stream state change "${ext1}", "${ext2}"`);
                                 this.setStreamState(Number(ext1), Number(ext2));
-                                break;
+                            break;
 
                             // end SME211 specific commands
                             // Begin FIle transmission commands
@@ -1380,7 +1390,7 @@ class Extron extends utils.Adapter {
                                 );
                                 this.setState('fs.del', '', true); // clear filename for deletion
                                 this.setState('fs.dir', true, false); // request directory update
-                                break;
+                            break;
                             case 'UPL':
                                 this.fileSend = false; // reset file transmission flag
                                 this.log.info(
@@ -1388,17 +1398,17 @@ class Extron extends utils.Adapter {
                                 );
                                 this.setState('fs.upl', '', true); // reset upload file
                                 this.setState('fs.dir', true, false); // request directory update
-                                break;
+                            break;
 
                             case 'WDF':
                                 this.log.info(`onStreamData(): received list directory command`);
                                 //this.requestDir = true;     // set directory transmission flag
-                                break;
+                            break;
 
                             case 'W+UF':
                                 this.log.info(`onStreamData(): received upload file command: ${ext1} ${ext2}`);
                                 this.fileSend = true; // set file transmission flag
-                                break;
+                            break;
 
                             // End file transmission commands
                             // begin group commands
@@ -1408,25 +1418,25 @@ class Extron extends utils.Adapter {
                                 this.setState(`groups.${ext1.padStart(2, '0')}.deleted`, true, true); // confirm group deletion in database
                                 this.setGroupMembers(Number(ext1), []);
                                 this.sendGrpCmdBuf(Number(ext1)); // process group commands queued during pending deletion
-                                break;
+                            break;
 
                             case 'GRPMD': // set Group fader value
                                 this.log.info(
                                     `onStreamData(): received group #${ext1} ${this.groupTypes[Number(ext1)] == 12 ? 'Mute' : 'fader'} value:"${ext2}"`,
                                 );
                                 this.setGroupLevel(Number(ext1), Number(ext2));
-                                break;
+                            break;
 
                             case 'GRPMP': // set Group type
                                 this.log.info(`onStreamData(): received group #${ext1} type: "${ext2}"`);
                                 this.setGroupType(Number(ext1), Number(ext2));
-                                break;
+                            break;
 
                             case 'GRPMO': // add group member
                                 members = ext2.split('*');
                                 this.log.info(`onStreamData(): received group #${ext1} member(s): "${members}"`);
                                 this.setGroupMembers(Number(ext1), members);
-                                break;
+                            break;
 
                             case 'GRPML': // set group limits
                                 this.log.info(
@@ -1437,12 +1447,12 @@ class Extron extends utils.Adapter {
                                     Number(ext2.split('*')[0]),
                                     Number(ext2.split('*')[1]),
                                 );
-                                break;
+                            break;
 
                             case 'GRPMN': // group name
                                 this.log.info(`onStreamData(): received group #${ext1} name: "${ext2}"`);
                                 this.setGroupName(Number(ext1), ext2);
-                                break;
+                            break;
 
                             // I/O naming commands
                             case 'NMI': // I/O Name
@@ -1455,7 +1465,7 @@ class Extron extends utils.Adapter {
                                     `onStreamData(): received I/O Name "${ext2}" for I/O: "${this.oid2id(`${command}${ext1}`)}"`,
                                 );
                                 this.setIOName(`${command}${ext1}`, ext2);
-                                break;
+                            break;
 
                             case 'CNFG': // configuration
                                 switch (ext2) {
@@ -1463,27 +1473,27 @@ class Extron extends utils.Adapter {
                                         this.log.info(
                                             `onStreamData(): IP configuration ${ext1 == '0' ? 'restored' : 'saved'}`,
                                         );
-                                        break;
+                                    break;
                                     case '2': // configuration saved
                                         this.log.info(
                                             `onStreamData(): device configuration ${ext1 == '0' ? 'restored' : 'saved'}`,
                                         );
-                                        break;
+                                    break;
                                     default:
                                         this.log.warn(`onStreamData(): unknown configuration ${ext1}, ${ext2} `);
                                 }
-                                break;
+                            break;
 
                             case 'PSAV': // Power / Standby status
                                 this.log.info(
                                     `onStreamData(): received power mode: "${ext1}", standby mode: "${ext2}"`,
                                 );
-                                break;
+                            break;
 
                             // Dante control and configuration commands
                             case 'NEXPD': // DANTE devicename
                                 this.log.info(`onStremData(): received Dante deviceName "${ext2}"`);
-                                break;
+                            break;
 
                             case 'EXPRA': // available DANTE devices
                                 this.log.info(
@@ -1491,13 +1501,13 @@ class Extron extends utils.Adapter {
                                 );
                                 this.setremoteDevices(ext2.split('*'));
                                 this.checkConfiguredRemoteDevices();
-                                break;
+                            break;
 
                             case 'EXPDK': // device status
                                 this.log.info(
                                     `onStreamData(): received ${remote ? `${remote} ${remoteDevice}` : 'device'} device status: "${ext2}"`,
                                 );
-                                break;
+                            break;
 
                             case 'EXPRC': // DANTE connection status
                                 this.log.info(
@@ -1509,7 +1519,7 @@ class Extron extends utils.Adapter {
                                     this.getDevicePartnumber(ext1); // request device part number
                                 }
                                 this.listDanteConnections();
-                                break;
+                            break;
 
                             case 'EXPRL': // list of DANTE connected devices
                                 this.log.info(
@@ -1521,36 +1531,88 @@ class Extron extends utils.Adapter {
                                         this.getDevicePartnumber(device);
                                     }
                                 }
-                                break;
+                            break;
 
                             case 'DANTE':
                                 this.log.info(
                                     `onStreamData(): received DANTE relay command response: device:"${ext1}", command:"${ext2}"`,
                                 );
-                                break;
+                            break;
 
                             case 'RECON':
-                                this.log.info(`A change in the current input frequency was detected`);
-                                break;
+                                this.log.info(`onStreamData(): A change in the current input frequency was detected`);
+                            break;
 
                             case 'HPLGO':
                                 this.log.info(
-                                    `A hot plug event was detected on output "${ext1}", ${ext2 == '1' ? 'assertion' : 'deassertion'}`,
+                                    `onStreamData(): A hot plug event was detected on output "${ext1}", ${ext2 == '1' ? 'assertion' : 'deassertion'}`,
                                 );
-                                break;
+                            break;
 
                             case 'HDCPI':
-                                this.log.info(`A change was detected in the HDCP status of input "${ext1}"`);
-                                break;
+                                this.log.info(`onStreamData(): A change was detected in the HDCP status of input "${ext1}"`);
+                            break;
 
                             case 'HDCPO':
-                                this.log.info(`A change was detected in the HDCP status of output "${ext1}"`);
-                                break;
-                        }
+                                this.log.info(`onStreamData(): A change was detected in the HDCP status of output "${ext1}"`);
+                            break;
+
+                            // NAV devices specific commands
+                            case 'DEVPA':
+                                this.log.info(`onStreamData(): "${command}" assignment state for endpoint "${ext1}" changed to "${ext2}"`);
+                            break;
+                            case 'DEVPC':
+                                this.log.info(`onStreamData(): "${command}" connection state for endpoint "${ext1}" changed to "${ext2}"`);
+                            break;
+                            case 'DEVPP':
+                                this.log.info(`onStreamData(): "${command}" online state for endpoint "${ext1}" changed to "${ext2}"`);
+                            break;
+                            case 'GRP':
+                                this.log.info(`onStreamData(): "${command}" on canvas "${ext1}", window "${ext2}" Input "${ext3}" was selected`);
+                            break;
+                            case 'HKDMP':
+                            case 'HKDMK':
+                                this.log.info(`onStreamData(): "${command}" NAVigator detected a valid hot key combination on endpoint "${ext1}"`);
+                            break;
+                            case 'PRSTR':
+                                switch (ext1) {
+                                    case '1':
+                                        this.log.info(`onStreamData(): "${command}" on canvas "${ext2}", preset "${ext3}" was recalled`);
+                                    break;
+                                    case '3':
+                                        this.log.info(`onStreamData(): "${command}" on workstation "${ext1}", preset "${ext2}" was recalled`);
+                                    break;
+                                };
+                            break;
+                            case 'PRSTL':
+                                if (ext1 === '3') {
+                                    this.log.info(`onStreamData(): "${command}" on workstation "${ext2}", last called preset was "${ext3}"`);
+                                }
+                            break;
+                            case 'ZPQ':
+                                this.log.info(`onStreamData(): "${command}" device ${remote ? `${remote} ${remoteDevice}` : this.device} resetted`);
+                            break;
+                            case 'QIK':
+                                this.log.info(`onStreamData(): "${command}" device received Quick multiple tie command`);
+                            break;
+                            case 'RPRT':
+                                switch (ext2) {
+                                    case 'I':
+                                        this.log.info(`onStreamData(): "${command}" received input inventory "${ext3}"`);
+                                    break;
+                                    case 'O':
+                                        this.log.info(`onStreamData(): "${command}" received output inventory "${ext3}"`);
+                                    break;
+                                    case 'TIES':
+                                        this.log.info(`onStreamData(): "${command}" received tie inventory "${ext3}"`);
+                                    break;
+                                };
+                            break;
+                        };
                     } else {
                         if (
-                            answer != 'Q' &&
-                            answer != '' &&
+                            answer !== 'Q' &&
+                            answer !== '' &&
                             this.fileSend === false &&
                             !answer.match(/\d\*\d\w+/) &&
                             !answer.match(/\d\w/)
