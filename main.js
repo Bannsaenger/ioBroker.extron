@@ -793,7 +793,11 @@ class Extron extends utils.Adapter {
                                 );
                                 this.setDevicePartnumber(remote ? remoteDevice : '', ext1);
                             break;
-
+                            
+                            case 'ZPQ':
+                                this.log.info(`onStreamData(): "${command}" device ${remote ? `${remote} ${remoteDevice}` : this.device} resetted`);
+                            break;
+                            
                             // DSP SIS commands
                             case 'DSA': // dynamics attack
                                 this.log.info(
@@ -1588,9 +1592,6 @@ class Extron extends utils.Adapter {
                                 if (ext1 === '3') {
                                     this.log.info(`onStreamData(): "${command}" on workstation "${ext2}", last called preset was "${ext3}"`);
                                 }
-                            break;
-                            case 'ZPQ':
-                                this.log.info(`onStreamData(): "${command}" device ${remote ? `${remote} ${remoteDevice}` : this.device} resetted`);
                             break;
                             case 'QIK':
                                 this.log.info(`onStreamData(): "${command}" device received Quick multiple tie command`);
@@ -3268,7 +3269,7 @@ class Extron extends utils.Adapter {
      *
      * @param {string} IO the io for which the name will be set
      * @param {string} name the name to set
-     * @param {string | void} device the device name to which the data will be sent
+     * @param {string} device the device name to which the data will be sent
      */
     setIOName(IO, name, device = '') {
         try {
@@ -4838,7 +4839,7 @@ class Extron extends utils.Adapter {
         }
     }
 
-    /**
+    /*
       check configured Dante connections
      */
     checkConfiguredRemoteDevices() {
@@ -4849,7 +4850,43 @@ class Extron extends utils.Adapter {
             this.sendDanteConnection(device.danteName, device.deviceActive);
         }
     }
-    /** END DANTE control messages */
+    /* END DANTE control messages */
+
+    /** Begin NAV control messages */
+    /**
+     * show NAV system size
+     * cmd = I
+     */
+    getNavSystemSize(){
+        try {
+            this.streamSend(`I\r`);
+        } catch (err) {
+            this.errorHandler(err, 'getNavSystemSize');
+        }
+    }
+
+    /* store systemSize in database */
+    setNavSystemSize(){
+
+    }
+
+    /**
+     * recall workstation preset
+     * 
+     * @param {number} workstation the workstation to recall the preset for 
+     * @param {number} preset the preset to recall
+     * 
+     * cmd = R3*[workstation]*[preset]PRST
+     */
+    recallWorkstationPreset(workstation, preset){
+        try {
+            this.streamSend(`WR3*${workstation}*${preset}PRST\r`);
+        } catch (err) {
+            this.errorHandler(err, 'recallWorkstationPreset');
+        }
+    }
+
+    /*End NAV control messages */
 
     /**
      * determine the database id from ${dante?'"'+remoteDevice+'" ':''}OID e.g. 20002 -> in.inputs.01.mixPoints.O03
