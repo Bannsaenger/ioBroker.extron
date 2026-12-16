@@ -4839,8 +4839,8 @@ class Extron extends utils.Adapter {
         }
     }
 
-    /*
-      check configured Dante connections
+    /**
+     * check configured Dante connections
      */
     checkConfiguredRemoteDevices() {
         for (const device of this.config.remoteDevices) {
@@ -4871,22 +4871,38 @@ class Extron extends utils.Adapter {
     }
 
     /**
-     * recall workstation preset
+     * send recall workstation preset
      * 
      * @param {number} workstation the workstation to recall the preset for 
      * @param {number} preset the preset to recall
      * 
      * cmd = R3*[workstation]*[preset]PRST
      */
-    recallWorkstationPreset(workstation, preset){
+    sendRecallWorkstationPreset(workstation, preset){
         try {
             this.streamSend(`WR3*${workstation}*${preset}PRST\r`);
         } catch (err) {
-            this.errorHandler(err, 'recallWorkstationPreset');
+            this.errorHandler(err, 'sendRecallWorkstationPreset');
         }
     }
 
-    /*End NAV control messages */
+    /**
+     * send AV tie
+     * 
+     * @param {string} input the input to tie
+     * @param {string} output the output to tie
+     * 
+     * cmd = W[input]*[output]! 
+     */
+    sendAVtie(input, output) {
+        try {
+            this.streamSend(`W${input}*${output}!\r`);
+        } catch (err) {
+            this.errorHandler(err, 'sendAVtie');
+        }
+    }
+
+    /* End NAV control messages */
 
     /**
      * determine the database id from ${dante?'"'+remoteDevice+'" ':''}OID e.g. 20002 -> in.inputs.01.mixPoints.O03
